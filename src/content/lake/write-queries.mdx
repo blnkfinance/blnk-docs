@@ -1,0 +1,406 @@
+---
+title: "Write lake queries"
+sidebarTitle: "Write queries"
+description: "Write DuckDB SQL against the data lake, from a first SELECT to joins, time buckets, and window functions."
+metaDescription: "Learn the DuckDB SQL dialect the Blnk data lake runs: filter rows, cast types, sum amounts in minor units, bucket by time, join tables, and read meta_data."
+icon: "code"
+enterprise: license
+---
+
+Every lake query is one read-only statement in the DuckDB SQL dialect. You write it in Insights or send it to [Create new query](/reference/create-new-query), and it runs on the lake copy of `transactions`, `balances`, `ledgers`, and `identity`.
+
+DuckDB is close to PostgreSQL, with a few differences that change results. The examples below start from questions you ask a ledger, and [Schema](/lake/schema) lists every column they use.
+
+## Before you write SQL
+
+The date range runs before your SQL. Blnk opens only the days you chose, on every table in the statement, and then runs your query on those rows.
+
+On each table, the range follows `created_at`. A `WHERE` clause can narrow rows inside the range, but it cannot reach days outside it. See [Date range](/lake/queries#date-range).
+
+| Rule | What it means for your SQL |
+| :-- | :-- |
+| One `SELECT` or `WITH` | A trailing `;` is fine. A second statement is rejected. |
+| Lake tables by name | Write `transactions`, not `blnk.transactions`. File readers such as `read_parquet(...)` are rejected. |
+| Named columns | List the columns you need. `SELECT *` is rejected on `balances`, and so are its amount columns, such as `balance` and `inflight_balance`. |
+| No internal columns | Names that start with `_blnk_` or `__lake_` are rejected. |
+| Up to 5,000 rows | A statement that returns more rows fails instead of being cut short. Insights and the API keep a preview of the first 1,000. |
+| Times in UTC | Lake queries run with the time zone set to UTC. |
+
+<Warning>
+Blnk rejects a statement that contains a write or admin keyword anywhere, including inside a string or a comment: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `COPY`, `ATTACH`, `DETACH`, `PRAGMA`, `SET`, `RESET`, `CALL`, `INSTALL`, `LOAD`, `EXPORT`, `IMPORT`, `VACUUM`, or `CHECKPOINT`.
+
+Only whole words count, so `created_at` passes. `ILIKE '%reset%'` and `-- update later` do not. A dollar sign followed by a digit, such as `'$50'`, is also rejected.
+</Warning>
+
+## Select and filter rows
+
+A customer sends a support ticket with a `reference`, and you want every lake row that carries it. Start with `SELECT`, name the columns, and filter with `WHERE`.
+
+```sql Rows for one reference
+SELECT
+  transaction_id,
+  reference,
+  status,
+  source,
+  destination,
+  precise_amount,
+  precision,
+  currency,
+  created_at
+FROM transactions
+WHERE reference = 'ref_e55c4f33-bff7-4c30-9b9f-5d2d10a29b7a'
+ORDER BY TRY_CAST(created_at AS TIMESTAMP)
+LIMIT 100
+```
+
+Each status is its own row, so filter `status` when you want one state. See [Transaction lifecycle](/transactions/transaction-lifecycle).
+
+Strings use single quotes. Double quotes are for column names, so `status = "APPLIED"` looks for a column named `APPLIED`.
+
+| You want | Write |
+| :-- | :-- |
+| One of several values | `status IN ('APPLIED', 'INFLIGHT')` |
+| A case-insensitive match | `description ILIKE '%payout%'` |
+| A case-sensitive match | `description LIKE '%Payout%'` |
+| A missing value | `identity_id IS NULL` |
+| A missing or empty value | `indicator IS NULL OR indicator = ''` |
+| A range | `currency = 'USD' AND TRY_CAST(precise_amount AS HUGEINT) >= 100000` |
+
+`ILIKE` is DuckDB's case-insensitive `LIKE`. Use it when the casing in `description` is not consistent.
+
+```sql Applied payouts by description
+SELECT
+  transaction_id,
+  reference,
+  description,
+  currency,
+  created_at
+FROM transactions
+WHERE status = 'APPLIED'
+  AND description ILIKE '%payout%'
+ORDER BY TRY_CAST(created_at AS TIMESTAMP) DESC
+LIMIT 100
+```
+
+## Cast columns before you use them
+
+The lake is a set of daily Parquet files. The same column can be stored as text in one file and as a number or timestamp in another, and the lake reads them together.
+
+Wrap a column in `TRY_CAST` before you compare it, do math on it, or bucket it by time. `TRY_CAST` returns `NULL` for a value it cannot convert, while `CAST` fails the whole query.
+
+| Column | Cast it to |
+| :-- | :-- |
+| `created_at`, `scheduled_for` | `TRY_CAST(created_at AS TIMESTAMP)` |
+| `precise_amount` | `TRY_CAST(precise_amount AS HUGEINT)` for exact minor units |
+| `precise_amount`, `precision` | `TRY_CAST(... AS DECIMAL(38, 8))` for major units |
+
+`HUGEINT` is DuckDB's 128-bit integer. It holds minor-unit amounts that are too large for `BIGINT`.
+
+## Do arithmetic on amounts
+
+Blnk stores each amount as an integer in `precise_amount`, with `precision` saying how many of those units make one whole unit. Divide the two to get the human-readable amount. See [Precision](/transactions/precision).
+
+Finance asks for posted volume per currency. Sum `precise_amount` for the exact figure, and divide by `precision` for a readable one.
+
+```sql Posted volume by currency
+SELECT
+  currency,
+  COUNT(*) AS txn_count,
+  CAST(SUM(TRY_CAST(precise_amount AS HUGEINT)) AS VARCHAR) AS total_precise_amount,
+  ROUND(
+    SUM(
+      TRY_CAST(precise_amount AS DECIMAL(38, 8))
+      / NULLIF(TRY_CAST(precision AS DECIMAL(38, 8)), 0)
+    ),
+    2
+  ) AS volume
+FROM transactions
+WHERE status = 'APPLIED'
+GROUP BY currency
+ORDER BY currency
+LIMIT 100
+```
+
+- `total_precise_amount` is exact. It comes back as a string so large totals keep every digit.
+- `volume` comes back as a JSON number. Use it for charts and reports, and use `total_precise_amount` when you reconcile.
+- `NULLIF(..., 0)` turns a zero `precision` into `NULL`, so the row does not divide by zero.
+- Group by `currency`. A total across currencies adds dollars to satoshis.
+
+<Note>
+In DuckDB, `/` always returns a fraction, even between integers: `7 / 2` is `3.5`. Use `//` when you want whole-number division. PostgreSQL returns `3` for `7 / 2`.
+</Note>
+
+## Work with time
+
+Lake times are UTC. Cast `created_at` to a `TIMESTAMP`, then bucket it with `DATE_TRUNC` or pull out a part with `EXTRACT`.
+
+Ops wants to know which hours of the day carry the most posted volume.
+
+```sql Applied volume by hour of day
+SELECT
+  EXTRACT(hour FROM TRY_CAST(created_at AS TIMESTAMP)) AS hour_utc,
+  currency,
+  COUNT(*) AS txn_count
+FROM transactions
+WHERE status = 'APPLIED'
+GROUP BY ALL
+ORDER BY hour_utc, currency
+LIMIT 1000
+```
+
+| You want | Write |
+| :-- | :-- |
+| Day, week, or month buckets | `DATE_TRUNC('day', TRY_CAST(created_at AS TIMESTAMP))`. Weeks start on Monday. |
+| A part of the time | `EXTRACT(hour FROM ...)`, or `dow` for day of the week, where Sunday is `0` |
+| Rows after a point in the range | `TRY_CAST(created_at AS TIMESTAMP) >= TIMESTAMP '2026-08-15 00:00:00'` |
+| A shifted time | `TRY_CAST(created_at AS TIMESTAMP) + INTERVAL 1 DAY` |
+| Time between two rows | `date_diff('minute', start_time, end_time)` |
+| A formatted label | `strftime(TRY_CAST(created_at AS TIMESTAMP), '%Y-%m')` |
+
+To see how long holds stay open, measure from the `INFLIGHT` row to the row that committed or voided it. The commit or void links back through `parent_transaction`, sometimes by way of a `QUEUED` row, so the `CASE` follows both paths. See [Commit and void inflight](/transactions/inflight/updating-inflight).
+
+```sql Time on hold expandable
+WITH outcomes AS (
+  SELECT
+    CASE
+      WHEN p.status = 'QUEUED' THEN p.parent_transaction
+      ELSE c.parent_transaction
+    END AS inflight_id,
+    c.status AS outcome,
+    TRY_CAST(c.created_at AS TIMESTAMP) AS outcome_at
+  FROM transactions c
+  LEFT JOIN transactions p ON c.parent_transaction = p.transaction_id
+  WHERE c.status IN ('APPLIED', 'VOID')
+)
+SELECT
+  h.transaction_id,
+  h.reference,
+  h.currency,
+  o.outcome,
+  date_diff('minute', TRY_CAST(h.created_at AS TIMESTAMP), o.outcome_at) AS minutes_on_hold
+FROM transactions h
+JOIN outcomes o ON o.inflight_id = h.transaction_id
+WHERE h.status = 'INFLIGHT'
+ORDER BY minutes_on_hold DESC
+LIMIT 100
+```
+
+A hold and its outcome can fall on different days. Widen the range to cover both, or the hold will not find its outcome.
+
+## Aggregate rows
+
+Aggregates turn many rows into one per group: `COUNT`, `COUNT(DISTINCT ...)`, `SUM`, `AVG`, `MIN`, and `MAX`. DuckDB adds two shortcuts that keep report queries short.
+
+- `GROUP BY ALL` groups by every selected column that is not an aggregate.
+- `FILTER (WHERE ...)` limits one aggregate to some rows, so one pass can count several statuses.
+
+Your on-call engineer wants the rejection rate per currency per day.
+
+```sql Daily rejection rate
+SELECT
+  DATE_TRUNC('day', TRY_CAST(created_at AS TIMESTAMP)) AS day,
+  currency,
+  COUNT(*) FILTER (WHERE status = 'APPLIED') AS applied,
+  COUNT(*) FILTER (WHERE status = 'REJECTED') AS rejected,
+  ROUND(
+    100 * COUNT(*) FILTER (WHERE status = 'REJECTED')
+      / NULLIF(COUNT(*) FILTER (WHERE status IN ('APPLIED', 'REJECTED')), 0),
+    2
+  ) AS rejected_pct
+FROM transactions
+GROUP BY ALL
+ORDER BY day DESC, currency
+LIMIT 1000
+```
+
+Use `HAVING` to filter on an aggregate after grouping, such as `HAVING COUNT(*) > 100`.
+
+## Join tables
+
+`transactions` points at balances through `source` and `destination`. Each balance has a `ledger_id` and can have an `identity_id`. See [How they connect](/lake/schema#how-they-connect).
+
+The same balance, ledger, or identity can appear on more than one row in the lake. Collapse each one to a single row per ID with `GROUP BY` and `ANY_VALUE` before you join, or every match multiplies your transaction counts.
+
+Finance wants posted inflow by ledger name.
+
+```sql Inflow by ledger expandable
+WITH balances_one AS (
+  SELECT
+    balance_id,
+    ANY_VALUE(ledger_id) AS ledger_id
+  FROM balances
+  GROUP BY balance_id
+),
+ledgers_one AS (
+  SELECT
+    ledger_id,
+    ANY_VALUE(name) AS ledger_name
+  FROM ledgers
+  GROUP BY ledger_id
+)
+SELECT
+  l.ledger_name,
+  tx.currency,
+  COUNT(*) AS credit_count,
+  SUM(
+    TRY_CAST(tx.precise_amount AS DECIMAL(38, 8))
+    / NULLIF(TRY_CAST(tx.precision AS DECIMAL(38, 8)), 0)
+  ) AS inflow
+FROM transactions tx
+LEFT JOIN balances_one b ON b.balance_id = tx.destination
+LEFT JOIN ledgers_one l ON l.ledger_id = b.ledger_id
+WHERE tx.status = 'APPLIED'
+GROUP BY ALL
+ORDER BY inflow DESC
+LIMIT 100
+```
+
+The date range also applies to `balances`, `ledgers`, and `identity`, by when each record was created. A balance created before the range is not in `balances` for this run.
+
+That is why this query uses `LEFT JOIN`. Transactions on those balances stay in the result with an empty `ledger_name`, where an inner `JOIN` would drop them. Widen the range to the day the balances were created when you need the name.
+
+<Tip>
+Give each table an alias, such as `transactions tx`, and qualify columns with it: `tx.status`. Do not qualify a column with the table name, such as `transactions.status`. Blnk renames the table when the statement uses only one, and the qualified name no longer matches.
+</Tip>
+
+## Read meta_data
+
+`meta_data` holds the JSON you attached to a record. Read a key with `->>`, which returns the value as text, and give it a JSON path that starts with `$.`.
+
+Say your app sets a `merchant_id` key on each transaction, and you want posted volume per merchant. Replace `merchant_id` with a key you set.
+
+```sql Volume by a meta_data key
+SELECT
+  meta_data->>'$.merchant_id' AS merchant_id,
+  currency,
+  COUNT(*) AS txn_count,
+  SUM(
+    TRY_CAST(precise_amount AS DECIMAL(38, 8))
+    / NULLIF(TRY_CAST(precision AS DECIMAL(38, 8)), 0)
+  ) AS volume
+FROM transactions
+WHERE status = 'APPLIED'
+  AND (meta_data->>'$.merchant_id') IS NOT NULL
+GROUP BY ALL
+ORDER BY volume DESC
+LIMIT 100
+```
+
+- Wrap a `->>` expression in parentheses inside `WHERE`. DuckDB binds `->>` more loosely than `AND`, so `status = 'APPLIED' AND meta_data->>'$.merchant_id' IS NOT NULL` reads the wrong thing and fails.
+- A nested key uses a longer path, such as `meta_data->>'$.customer.tier'`.
+- `->>` returns text. Cast a number before math: `TRY_CAST(meta_data->>'$.fee' AS DECIMAL(38, 8))`.
+- A record without the key returns `NULL`.
+- A key named like one of the blocked words, such as `reset`, cannot be read in a lake query.
+
+## Build in steps with WITH
+
+A `WITH` clause names an intermediate result, so a long question becomes a few short steps. Each step is a common table expression, and the final `SELECT` reads from them.
+
+The joins above already use this: one step collapses balances, the next collapses ledgers, and the last joins them to transactions.
+
+- Give each step a name that is not a lake table or `t`. Blnk binds the lake tables under those names.
+- `WITH RECURSIVE` is not supported.
+
+## Rank and compare with window functions
+
+A window function computes over related rows without collapsing them. Use it to rank rows inside a group, or to compare a row with the one before it.
+
+Risk wants the five balances with the most posted inflow in each currency. `QUALIFY` filters on a window result, the way `HAVING` filters on an aggregate.
+
+```sql Top destinations per currency
+WITH inflow AS (
+  SELECT
+    destination AS balance_id,
+    currency,
+    SUM(
+      TRY_CAST(precise_amount AS DECIMAL(38, 8))
+      / NULLIF(TRY_CAST(precision AS DECIMAL(38, 8)), 0)
+    ) AS inflow
+  FROM transactions
+  WHERE status = 'APPLIED'
+  GROUP BY ALL
+)
+SELECT
+  balance_id,
+  currency,
+  inflow,
+  ROW_NUMBER() OVER (PARTITION BY currency ORDER BY inflow DESC) AS rank_in_currency
+FROM inflow
+QUALIFY rank_in_currency <= 5
+ORDER BY currency, rank_in_currency
+LIMIT 1000
+```
+
+`LAG` reads the previous row in the window. This compares each day's posted volume with the day before.
+
+```sql Day-over-day volume expandable
+WITH daily AS (
+  SELECT
+    DATE_TRUNC('day', TRY_CAST(created_at AS TIMESTAMP)) AS day,
+    currency,
+    SUM(
+      TRY_CAST(precise_amount AS DECIMAL(38, 8))
+      / NULLIF(TRY_CAST(precision AS DECIMAL(38, 8)), 0)
+    ) AS volume
+  FROM transactions
+  WHERE status = 'APPLIED'
+  GROUP BY ALL
+)
+SELECT
+  day,
+  currency,
+  volume,
+  LAG(volume) OVER (PARTITION BY currency ORDER BY day) AS previous_volume,
+  ROUND(
+    100 * (volume - LAG(volume) OVER (PARTITION BY currency ORDER BY day))
+      / NULLIF(LAG(volume) OVER (PARTITION BY currency ORDER BY day), 0),
+    2
+  ) AS change_pct
+FROM daily
+ORDER BY currency, day
+LIMIT 1000
+```
+
+A running `SUM(...) OVER (ORDER BY day)` adds up volume inside the range. It is not a balance. For what a balance holds, use [Get balance](/reference/get-balance) or [Historical balances](/balances/historical-balances).
+
+## Keep queries fast
+
+- Set the date range to the days the question needs. It decides how much the lake reads, and `WHERE` does not.
+- Aggregate in SQL. A grouped result is a few rows, while raw rows run into the 5,000 limit.
+- Add `LIMIT` to every query that returns rows rather than groups.
+- Name only the columns you use. Each extra column is more to read.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="INVALID_SQL: keyword is not allowed in a read-only query">
+    The statement contains a blocked word somewhere, often in a string, a comment, or a `meta_data` key. See the warning in [Before you write SQL](#before-you-write-sql).
+  </Accordion>
+  <Accordion title="UNKNOWN_TABLE or SCHEMA_NOT_ALLOWED">
+    Check the name after `FROM` or `JOIN`. Use the lake table name alone, such as `transactions`, without a schema in front.
+  </Accordion>
+  <Accordion title="TABLE_FUNCTION_NOT_ALLOWED">
+    A function such as `read_parquet(...)` sits after `FROM` or `JOIN`. Query the lake tables instead.
+  </Accordion>
+  <Accordion title="COLUMN_NOT_ALLOWED">
+    The statement reads `SELECT *` or an amount column on `balances`. List the columns you need, and derive amounts from `transactions`.
+  </Accordion>
+  <Accordion title="Referenced table not found">
+    A column is qualified with the table name, such as `transactions.status`. Use an alias instead. See the tip in [Join tables](#join-tables).
+  </Accordion>
+  <Accordion title="A cast or conversion error">
+    Replace `CAST` with `TRY_CAST`. See [Cast columns before you use them](#cast-columns-before-you-use-them).
+  </Accordion>
+  <Accordion title="Joined columns are empty">
+    The balance, ledger, or identity was created outside the date range. Widen the range, or keep the `LEFT JOIN` and read the IDs.
+  </Accordion>
+</AccordionGroup>
+
+<RelatedTopics
+  items={[
+    { title: "Queries", href: "/lake/queries" },
+    { title: "Schema", href: "/lake/schema" },
+    { title: "Templates", href: "/lake/templates" },
+    { title: "Create new query", href: "/reference/create-new-query" },
+  ]}
+/>
