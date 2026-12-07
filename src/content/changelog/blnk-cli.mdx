@@ -6,6 +6,56 @@ metaDescription: "Browse the Blnk CLI changelog. Find updates, fixes, new comman
 icon: "history"
 ---
 
+<Update label="1.8.4" description="Dec 7, 2026">
+  ### Connect
+
+  Connect to a Core URL you run, or to a managed Cloud instance with **`blnk connect --cloud --instance-id instance_…`**. Cloud connect uses your workspace API key and routes Core traffic through **`https://api.cloud.blnkfinance.com/proxy/...`**.
+
+  Do not use the deployment URL with a workspace key from Cloud Settings. **`blnk info`** shows whether you are on a direct Core URL or Cloud proxy mode.
+
+  **`blnk connect`** now checks the URL and key before it saves them, so a failed connect keeps your previous connection. It says whether Core rejected the key, found it expired, or accepted it with limited scopes. For a Blnk Cloud URL, the key prompt asks for the instance's secret key. **`blnk info`** also checks the saved key and says when Core is up but rejects it.
+
+  ### Creates and updates
+
+  Create a ledger, balance, identity, or transaction by passing flags. Leave the flags off and the CLI still asks. **`--json`** prints the Core response. **`--dry-run`** previews a transaction without writing it. **`--scheduled-for`** sets when a transaction should apply.
+
+  ### Balances
+
+  Read a balance as it stood at a past time, see where its funds came from, and start daily snapshots.
+
+  ### Transactions
+
+  Commit, void, or refund and print the response with `--json`. Submit many transfers from one file, and recover transfers that have been waiting in the queue.
+
+  ### Reconciliation and metadata
+
+  Upload external records, start a run, and fetch one run. Update the extra details stored on a ledger, balance, transaction, or identity.
+
+  ### Docs and search
+
+  **`blnk docs mcp`** prints how to add the Blnk Docs MCP to your agent. List commands use direct DB search only (no Typesense fallback). **`--json`** works on full list responses for ledgers, balances, transactions, and identities.
+
+  ### Output
+
+  Tables show the columns you need most, and in a narrow terminal they hide the least important ones (never the ID) and say which; add **`--wide`** to `transactions list` and `balances list` for every column. Amounts print in major units with the currency. **`--dry-run`** now says whether the transaction would apply, and why Core would reject it. Every result prints in the same panel, help screens end with a link to the docs page, and **`blnk --version`** prints `blnk version 1.8.4`.
+
+  ### Home screen and errors
+
+  A bare **`blnk`** opens with one line, `Blnk CLI 1.8.4 · Core localhost:5011`, followed by the help. Errors print as one `✗ error: <message>` line on stderr that says what happened. This replaces the two-line `error:` format, so update any script that reads the line after `error:`. When a gateway in front of Core returns 502, 503 or 504, the CLI says who failed and when to retry. For Blnk Cloud, it also gives the ray ID to quote to support.
+
+  ### Output for scripts
+
+  Piped output keeps the `Heading:` and `  key: value` lines, with two changes. Amounts include their decimal places, so `10 USD` is now `10.00 USD`, and a field that Core leaves out is no longer printed as `N/A`. A **`--dry-run`** that Core would reject, or a bulk commit or void where any item fails, exits with code 1, with or without **`--json`**. **`reconciliations list`** shows only the runs started against the Core you're connected to now.
+
+  ### Reconciliation list
+
+  Core has no endpoint that lists every reconciliation, so **`blnk reconciliations list`** shows the runs you started from this machine, with their current status. Use **`blnk reconciliations get <id>`** for any other run.
+
+  ### Cloud API (preview)
+
+  **`blnk cloud deployments create`** and **`edit`** call the Blnk Cloud API with flags (separate from Core **`connect --cloud`**).
+</Update>
+
 <Update label="1.8.3" description="Aug 20, 2026">
   ### Fixes & improvements
 
