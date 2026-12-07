@@ -19,7 +19,7 @@ Use the `balances` command to list, create, and update balances on your connecte
 
 ## `list`
 
-Browse balances across your ledgers in a paginated table with amounts, credit/debit totals, and inflight columns. Use `--{field}` filters (for example `--currency`) to narrow results before you fetch one record with `list --id`.
+Browse balances across your ledgers in a paginated table with the balance and inflight amount in minor units (for example, `5250` is 52.50 at precision 100). Add `--wide` for credit, debit and inflight totals. Use `--{field}` filters (for example `--currency`) to narrow results before you fetch one record with `list --id`.
 
 ```bash blnk balances list
 blnk balances list [options]
@@ -32,6 +32,7 @@ blnk balances list [options]
 | `--{field}` | string | - | Filter by any indexed field (for example `--currency "USD,EUR"`). |
 | `-p, --page` | integer | `1` | Page number. |
 | `--per-page` | integer | `10` | Results per page. |
+| `--wide` | boolean | - | Show every balance column: credit, debit, inflight debit and inflight credit. |
 | `--json` | boolean | - | Print the Core response as JSON instead of the table. |
 | `-h, --help` | boolean | - | Show help for this command. |
 
@@ -46,24 +47,22 @@ blnk balances list
 ```
 
 ```text 200 Success icon="check-circle" nowrap
-┌──────────────────────────────────────────┬──────────┬───────────┬─────────┬────────────────┬───────────────┬──────────────────┬────────────────────────┬─────────────────────────┬─────────────────────────────┐
-│ Balance ID                               │ Currency │ Indicator │ Balance │ Credit Balance │ Debit Balance │ Inflight Balance │ Inflight Debit Balance │ Inflight Credit Balance │ Created At                  │
-├──────────────────────────────────────────┼──────────┼───────────┼─────────┼────────────────┼───────────────┼──────────────────┼────────────────────────┼─────────────────────────┼─────────────────────────────┤
-│ bln_01dab2b7-3ec7-4253-b302-edd947423883 │ USDC     │ N/A       │       0 │              0 │             0 │                0 │                      0 │                       0 │ 2026-06-03T12:37:50.156041Z │
-├──────────────────────────────────────────┼──────────┼───────────┼─────────┼────────────────┼───────────────┼──────────────────┼────────────────────────┼─────────────────────────┼─────────────────────────────┤
-│ bln_964c5fbc-2a8e-4f1d-b6c3-91e7d0a4f258 │ EUR      │ N/A       │       0 │              0 │             0 │                0 │                      0 │                       0 │ 2026-06-03T12:37:16.100793Z │
-├──────────────────────────────────────────┼──────────┼───────────┼─────────┼────────────────┼───────────────┼──────────────────┼────────────────────────┼─────────────────────────┼─────────────────────────────┤
-│ bln_d98d6524-29d8-472e-99cd-8a89e9e01243 │ USDC     │ @Artur    │  124000 │         124000 │             0 │                0 │                      0 │                       0 │ 2026-06-03T12:34:52.961135Z │
-└──────────────────────────────────────────┴──────────┴───────────┴─────────┴────────────────┴───────────────┴──────────────────┴────────────────────────┴─────────────────────────┴─────────────────────────────┘
-3 results found
-Page 1/1
+╭──────────────────────────────────────────┬──────────┬───────────┬─────────┬──────────┬──────────────────╮
+│ Balance ID                               │ Currency │ Indicator │ Balance │ Inflight │ Created (UTC)    │
+│ bln_b77e5e69-de7d-40ad-b1b4-fc108070b942 │ GBP      │ —         │       0 │        0 │ 2026-12-07 12:31 │
+│ bln_c346c28d-1782-454b-ada1-56c6aa5fc0ae │ EUR      │ —         │       0 │        0 │ 2026-12-07 12:28 │
+│ bln_97af63ad-05c6-4a31-afef-d2f32297c0a3 │ USD      │ @Customer │    5250 │      500 │ 2026-12-07 12:28 │
+│ bln_75560c59-5b19-476e-839c-d4352546dd20 │ USD      │ @WorldUSD │   -5250 │     -500 │ 2026-12-07 12:28 │
+╰──────────────────────────────────────────┴──────────┴───────────┴─────────┴──────────┴──────────────────╯
+6 results found  ·  page 1 of 2  ·  next: --page 2
 ```
 
 Filter and paginate:
 
 ```bash Filter and paginate wrap
 blnk balances list --page 2 --per-page 3
-blnk balances list --currency "USD,EUR" --indicator World
+blnk balances list --currency "USD,EUR" --indicator @WorldUSD
+blnk balances list --wide
 blnk balances list --json
 ```
 
@@ -274,7 +273,7 @@ Balance at:
 
 ## `lineage`
 
-See where the funds on a balance came from. Use this when that balance is set up to track fund lineage. If it is not, Core tells you lineage is not enabled for that balance.
+See where the funds on a balance came from. This works only for balances created with fund lineage tracking turned on (`track_fund_lineage: true` in Core's [create balance](/reference/create-balance) request). For any other balance, Core answers that the balance does not have fund lineage tracking enabled.
 
 ```bash Lineage wrap
 blnk balances lineage bln_01dab2b7-3ec7-4253-b302-edd947423883 --json

@@ -31,6 +31,7 @@ blnk transactions list [options]
 | `--{field}` | string | - | Filter by any indexed field (for example `--status APPLIED`, `--currency "USD,EUR"`). |
 | `-p, --page` | integer | `1` | Page number. |
 | `--per-page` | integer | `10` | Results per page. |
+| `--wide` | boolean | - | Show every column: parent ID, source and destination balances, and the full reference. |
 | `--json` | boolean | - | Print the Core response as JSON instead of the table. |
 | `-h, --help` | boolean | - | Show help for this command. |
 
@@ -45,17 +46,14 @@ blnk transactions list
 ```
 
 ```text 200 Success icon="check-circle" nowrap
-┌──────────────────────────────────────────┬────────────────────┬────────────┬──────────┬──────────┬────────────────────┬────────────────────┬────────────────────┬────────────────────┐
-│ Transaction ID                           │ Parent ID          │     Amount │ Currency │ Status   │ Source             │ Destination        │ Reference          │ Created At         │
-├──────────────────────────────────────────┼────────────────────┼────────────┼──────────┼──────────┼────────────────────┼────────────────────┼────────────────────┼────────────────────┤
-│ txn_fa19841f-faa5-4838-9295-b7278a4ff71d │ N/A                │       12.4 │ USDC     │ APPLIED  │ bln_c4984d90-9414… │ bln_d98d6524-29d8… │ ref_4809d836-0e6a… │ 2026-06-03T12:35:… │
-├──────────────────────────────────────────┼────────────────────┼────────────┼──────────┼──────────┼────────────────────┼────────────────────┼────────────────────┼────────────────────┤
-│ txn_ac1d86a2-5e3b-4f7c-8a19-d2b6e04c9f31 │ N/A                │       12.4 │ USDC     │ INFLIGHT │ bln_c4984d90-9414… │ bln_d98d6524-29d8… │ ref_94175e3e-89ce… │ 2026-06-03T12:34:… │
-├──────────────────────────────────────────┼────────────────────┼────────────┼──────────┼──────────┼────────────────────┼────────────────────┼────────────────────┼────────────────────┤
-│ txn_ff016b8b-a5c5-4394-90c6-774be65b74bc │ N/A                │       12.4 │ USDC     │ QUEUED   │ bln_c4984d90-9414… │ bln_d98d6524-29d8… │ ref_94175e3e-89ce… │ 2026-06-03T12:34:… │
-└──────────────────────────────────────────┴────────────────────┴────────────┴──────────┴──────────┴────────────────────┴────────────────────┴────────────────────┴────────────────────┘
-3 results found
-Page 1/1
+╭──────────────────────────────────────────┬──────────┬─────────┬────────────────────────────┬──────────────────╮
+│ Transaction ID                           │   Amount │ Status  │ Reference                  │ Created (UTC)    │
+│ txn_6abf96d0-68c6-4b5f-881b-9b5b746e3ab8 │ 7.00 USD │ APPLIED │ txn_2ca78d88-53db-4f9f-82… │ 2026-12-07 13:04 │
+│ txn_78c967f9-47da-42ae-8d1c-25d5e79ce86a │ 4.00 USD │ APPLIED │ txn_4f81d852-8903-466a-ae… │ 2026-12-07 13:04 │
+│ txn_1d59bfc7-da21-4f28-9ef7-edeed7656de0 │ 4.00 USD │ QUEUED  │ txn_4f81d852-8903-466a-ae… │ 2026-12-07 13:04 │
+│ txn_4f81d852-8903-466a-aecb-8d1df5111e85 │ 4.00 USD │ APPLIED │ r_63A42341_q               │ 2026-12-07 13:04 │
+╰──────────────────────────────────────────┴──────────┴─────────┴────────────────────────────┴──────────────────╯
+44 results found  ·  page 1 of 11  ·  next: --page 2
 ```
 
 Filter and paginate:
@@ -65,6 +63,12 @@ blnk transactions list --page 3 --per-page 25
 blnk transactions list --status APPLIED --currency "USD,EUR"
 blnk transactions list --balance-id bln_5ce86029-3c2e-4e2a-aae2-7fb931ca4c4f --status APPLIED
 blnk transactions list --json
+```
+
+The default table keeps to five columns so it fits a normal terminal. Add `--wide` to see the parent ID, source and destination balances, and the full reference:
+
+```bash Show every column wrap
+blnk transactions list --wide
 ```
 
 Pass `--json` when you want the Core response instead of the table. Status values may appear colorized in your terminal.
@@ -179,21 +183,30 @@ blnk transactions create \
   --reference ref_001 \
   --description "Test transfer" \
   --allow-overdraft \
-  --dry-run \
-  --json
+  --dry-run
 ```
 
-```text JSON icon="check-circle"
-Transaction preview:
-{
-  "dry_run": true,
-  "would_apply": true,
-  "status": "APPLIED",
-  "reference": "ref_001",
-  "currency": "USD",
-  "amount": 10
-}
+With `--dry-run`, Core checks the transfer and records nothing. The CLI leads with whether it would apply, then shows each balance before and after:
+
+```text Preview icon="check-circle"
+╭────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                │
+│   Transaction preview                                                          │
+│                                                                                │
+│  result       ✓ Would apply                                                    │
+│  amount       10.00 USD                                                        │
+│  reference    ref_39039f96                                                     │
+│  status       APPLIED                                                          │
+│                                                                                │
+│  Balance changes                                                               │
+│  source        bln_75560c59-5b19-476e-839c-d4352546dd20   -52.50 → -62.50 USD  │
+│  destination   bln_97af63ad-05c6-4a31-afef-d2f32297c0a3   52.50 → 62.50 USD    │
+│                                                                                │
+╰────────────────────────────────────────────────────────────────────────────────╯
+  Dry run: nothing was recorded. Run the same command without --dry-run to record it.
 ```
+
+When Core would reject the transfer, the first row says so and the next row gives the reason, for example `reference ref_001 has already been used`. The command then exits with status 1, so scripts can stop. Add `--json` to get Core's full preview response instead.
 
 To apply the transfer later, add `--scheduled-for`. Core keeps it until that time and reports the status as scheduled.
 

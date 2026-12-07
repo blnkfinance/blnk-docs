@@ -1,23 +1,23 @@
 ---
 title: "Reconciliation"
 sidebarTitle: "Reconciliation"
-description: "Use the Blnk CLI to upload records, start a run, and list reconciliations on your Core instance."
-metaDescription: "Use the Blnk CLI to upload records, start a run, and list reconciliations on your Core instance."
+description: "Use the Blnk CLI to upload records, start a run, and check reconciliations on your Core instance."
+metaDescription: "Use the Blnk CLI to upload records, start a run, and check reconciliations on your Core instance."
 icon: "balance"
 ---
 
-Use the `reconciliations` command to upload records, start runs, fetch one job, and list reconciliation work on Core.
+Use the `reconciliations` command to upload records, start runs, fetch one run, and list the runs you started.
 
 | Command | Alias | Description |
 | :-- | :-- | :-- |
 | upload | | Upload a CSV or JSON file of external records |
 | start | | Start a batch reconciliation against an upload |
 | get | | Fetch one run by ID |
-| list | l | Browse reconciliation jobs with filters |
+| list | l | Show runs started from this machine |
 
 ## `list`
 
-Review reconciliation jobs and their status in a paginated table, including upload batch IDs. Filter with `--status` or `--upload-id` when you are tracking a specific import or confirming a run completed.
+View the reconciliations you started from this machine, with their current status from Core. Core has no endpoint that lists every reconciliation, so the CLI remembers the runs you start with `blnk reconciliations start` (the last 50) and fetches each one. For a run started elsewhere, use `blnk reconciliations get <id>`.
 
 ```bash blnk reconciliations list
 blnk reconciliations list [options]
@@ -27,47 +27,37 @@ blnk reconciliations list [options]
 
 | Option | Type | Default | Description |
 | :-- | :-- | :-- | :-- |
-| `--{field}` | string | - | Filter by any indexed field (for example `--status COMPLETED`, `--upload-id upl_abc123`). |
-| `-p, --page` | integer | `1` | Page number. |
-| `--per-page` | integer | `10` | Results per page. |
-| `--json` | boolean | - | Print the Core response as JSON instead of the table. |
+| `--json` | boolean | - | Print the full Core responses as JSON. |
 | `-h, --help` | boolean | - | Show help for this command. |
 
 <SectionLabel icon="list-ordered">Usage</SectionLabel>
 
 <Steps>
-<Step title="List all reconciliations">
-Run the command to view reconciliations on your Core instance:
+<Step title="List your reconciliations">
+Run the command after you have started at least one run:
 
 ```bash List reconciliations wrap
 blnk reconciliations list
 ```
 
 ```text 200 Success icon="check-circle" nowrap
-┌──────────────────────────────────────────┬──────────────────────────────────────────┬───────────┬──────────────────────┬────────────────────────┬──────────────────────────┬──────────────────────────┐
-│                        Reconciliation ID │                                Upload ID │    Status │ Matched Transactions │ Unmatched Transactions │               Started At │             Completed At │
-├──────────────────────────────────────────┼──────────────────────────────────────────┼───────────┼──────────────────────┼────────────────────────┼──────────────────────────┼──────────────────────────┤
-│ rec_a8f2c91d-3b6e-4d0a-9f27-c15e8b4d2a63 │ upl_7b3e4f12-8c9d-4a1b-b5e6-2f0d7c3a9e84 │ COMPLETED │                  142 │                      3 │ 2026-05-23T17:05:12.000Z │ 2026-05-23T17:05:18.000Z │
-├──────────────────────────────────────────┼──────────────────────────────────────────┼───────────┼──────────────────────┼────────────────────────┼──────────────────────────┼──────────────────────────┤
-│ rec_2d19e0a4-6f5c-4b8e-a3d1-7e9b0c2f4a56 │ upl_7b3e4f12-8c9d-4a1b-b5e6-2f0d7c3a9e84 │ COMPLETED │                   98 │                      0 │ 2026-05-22T09:14:01.000Z │ 2026-05-22T09:14:06.000Z │
-├──────────────────────────────────────────┼──────────────────────────────────────────┼───────────┼──────────────────────┼────────────────────────┼──────────────────────────┼──────────────────────────┤
-│ rec_f31b8c67-9a2d-4e5f-b0c4-3d8e1a7f6b92 │ upl_c4a91e55-2b7f-4d3c-8e6a-9f1b0d5c2e47 │   RUNNING │                   45 │                     12 │ 2026-06-04T14:22:33.000Z │                      N/A │
-└──────────────────────────────────────────┴──────────────────────────────────────────┴───────────┴──────────────────────┴────────────────────────┴──────────────────────────┴──────────────────────────┘
-3 results found
-Page 1/1
+╭───────────────────┬─────────────┬─────────┬───────────┬──────────────────╮
+│ Reconciliation ID │ Status      │ Matched │ Unmatched │ Started (UTC)    │
+│ recon_2d19e0a4    │ in_progress │      45 │        12 │ 2026-12-07 10:22 │
+│ recon_8f2c91d3    │ completed   │     142 │         3 │ 2026-12-07 09:05 │
+╰───────────────────┴─────────────┴─────────┴───────────┴──────────────────╯
+2 started from this machine  ·  Core has no endpoint to list all reconciliations
 ```
 
-When nothing matches, the CLI prints:
+Before you start a run, the CLI prints:
 
-```text No results icon="close-circle"
-No results found.
+```text No runs yet icon="info"
+No reconciliations started from this machine yet.
 ```
 
-Filter and paginate:
+With `--json`, the output is `{ "data": [...], "source": "local" }`, where `data` holds the Core response for each run.
 
-```bash Filter and paginate wrap
-blnk reconciliations list --page 2 --per-page 20
-blnk reconciliations list --status COMPLETED --upload-id upl_abc123
+```bash JSON wrap
 blnk reconciliations list --json
 ```
 
