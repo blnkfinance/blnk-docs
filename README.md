@@ -24,4 +24,6 @@ Contributions are welcome. [Open an issue](https://github.com/blnkfinance/blnk-d
 
 We welcome design fixes and content updates. Pages live in `src/content`. The layout lives in `src/ui`.
 
+The docs theme is `theme` in `src/content/docs.json`. `christmas` frosts code blocks. `default`, or leaving the field out, keeps the ordinary site, and any other value fails the build.
+
 You can also join our [Discord community](https://discord.gg/7WNv94zPpx) and connect with other developers from around the world.
