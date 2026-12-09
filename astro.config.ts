@@ -10,6 +10,7 @@ import { unified } from '@astrojs/markdown-remark';
 import { fenceMetaTransformer } from './src/lib/fence-meta';
 import { tokenClassTransformer } from './src/lib/token-class';
 import { remarkContentImages } from './src/lib/remark-content-images';
+import { rehypeTableWrap } from './src/lib/rehype-table-wrap';
 import docs from './src/content/docs.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -144,6 +145,7 @@ export default defineConfig({
 	markdown: {
 		processor: unified({
 			remarkPlugins: [remarkContentImages],
+			...((docs as { theme?: string }).theme === 'christmas' ? { rehypePlugins: [rehypeTableWrap] } : {}),
 		}),
 		shikiConfig: {
 			langAlias: {
