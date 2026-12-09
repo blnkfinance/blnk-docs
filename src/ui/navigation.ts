@@ -184,6 +184,8 @@ const redirectDestination = z
 	);
 
 const docsSchema = z.strictObject({
+	/** Omit the key, or set `default`, for the ordinary site. `christmas` paints the frost. */
+	theme: z.enum(['default', 'christmas']).optional(),
 	labels: z.strictObject({
 		license: z.string().min(1),
 	}),
@@ -197,6 +199,7 @@ const docsSchema = z.strictObject({
 
 export type DocsColors = z.infer<typeof docsSchema>['colors'];
 export type DocsLabels = z.infer<typeof docsSchema>['labels'];
+export type DocsTheme = NonNullable<z.infer<typeof docsSchema>['theme']>;
 
 function walk(pages: NavItem[], paths: string[]) {
 	for (const page of pages) {
@@ -428,6 +431,7 @@ export function assertRedirects(redirects: Record<string, string>, ids: Readonly
 const parsed = docsSchema.parse(docs);
 
 export const labels: DocsLabels = parsed.labels;
+export const theme: DocsTheme | undefined = parsed.theme;
 
 /** `license` is Enterprise only. */
 export function enterpriseNotice(value: false | 'license' | undefined): string | undefined {
