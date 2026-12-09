@@ -237,7 +237,17 @@ Images in `src/content` are rewritten to site paths by `src/lib/remark-content-i
 
 Embeds a Blnk money movement map. `src` must be `https` on `map.blnkfinance.com` or `map.blnkfinance.xyz`. Any other value renders nothing.
 
-The iframe can be zoomed and panned. Editing stays off. **View full map** opens the same URL in a new tab.
+The figure can be zoomed and panned. Editing stays off until the reader turns it on. Icons in the top-right corner: **Edit map** (pencil) reloads the same figure with the canvas editing tools on (frame name `blnk-map-edit`), **Reset map** reloads the published map while editing, **Expand** lifts the figure into a modal (Popover API, so it sits above tutorial panels), and **Build on this map** opens the map on [Build your map](/ledgers/build-your-map) (`?map=` link), where the reader keeps working on it with the full app. The reader's changes stay in their browser.
+
+With `board`, the tag renders the whole map app, toolbar included (frame name `blnk-map-app`), wide and tall, for the Build your map page. `src` is the app's address. A `?map=` link to the page loads that map; only links on the allowed hosts are taken. Use it on that page only.
+
+```mdx
+<Map src="https://map.blnkfinance.com/" title="Blnk map canvas" board />
+```
+
+When `html[data-season="christmas"]` is set, map figures get the same frost as code blocks.
+
+To try the editor against a local canvas, set `PUBLIC_MAP_DEV_ORIGIN` (for example `http://localhost:3100`) before `astro dev`. Dev only.
 
 ```mdx
 <Map
@@ -250,6 +260,7 @@ The iframe can be zoomed and panned. Editing stays off. **View full map** opens 
 | --- | --- | --- |
 | `src` | `string` | Required. Map URL on an allowed host |
 | `title` | `string` | Accessible name. Default `Blnk map` |
+| `board` | `boolean` | Whole map app for the Build your map page. Default `false` |
 
 ## Video
 

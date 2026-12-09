@@ -23,6 +23,8 @@ const docs = defineCollection({
 			metaDescription: z.string().optional(),
 			noindex: z.boolean().optional().default(false),
 			tutorial: z.boolean().optional().default(false),
+			// The page is one full-size canvas (Build your map): no title block, no TOC.
+			canvas: z.boolean().optional().default(false),
 			enterprise: z.union([z.literal(false), z.literal('license')]).optional().default(false),
 			icon: z
 				.string()
