@@ -40,7 +40,7 @@ The difference is that the queue gives Blnk more ways to manage that contention 
 
 Consider a deposit workflow involving one internal source balance concurrently funding 1000+ destination balances, or vice versa, e.g. `A → N` or `N → A`.
 
-**With Coalescing**, Blnk identifies the queued transactions based on if they share the same `source`, `destination`, and `currency`, batches them in-memory, and applies them in a single commit.
+**With Coalescing**, Blnk groups queued transactions in the same `currency` that share a balance, batches them in memory, and applies them in a single commit. It first looks for the same `source` and `destination`, then the same `source`, then the same `destination`.
 
 This reduces the number of balance lookups, locks and commits required, improving throughput and performance overall.
 
@@ -48,17 +48,13 @@ This reduces the number of balance lookups, locks and commits required, improvin
 
 ### How to use
 
-To enable Coalescing, update your Blnk configuration file to include the following settings:
+Blnk coalesces queued transactions automatically. When queued transactions in the same currency share a balance, Blnk applies them together in one commit. Atomic, split, and scheduled transactions are applied one at a time.
+
+To change how many transactions go into one batch, set `BLNK_TRANSACTION_BATCH_SIZE`. The default is `1000`.
 
 ```bash .env
-BLNK_TRANSACTION_ENABLE_COALESCING=true
 BLNK_TRANSACTION_BATCH_SIZE=1000
 ```
-
-| Settings | Description |
-| :-- | :-- |
-| `BLNK_TRANSACTION_ENABLE_COALESCING` | Turns queued coalescing on or off. |
-| `BLNK_TRANSACTION_BATCH_SIZE` | Controls how many transactions Blnk will try to coalesce in one batch. |
 
 For the full Coalescing settings, see [transaction configuration](/operating/configuration/transactions#coalescing-settings).
 
@@ -112,14 +108,14 @@ At higher load, this is the strategy that turns one bottleneck into many paralle
 - **More transactions apply at once.** Each shard is a separate balance, so updates no longer queue behind a single balance ID.
 - **Less lock contention per balance.** Fewer transactions compete for the same balance lock, whether you use the queue or process immediately with `skip_queue: true`.
 - **Your queue drains faster.** With queued processing, volume that previously stacked on one balance spreads across shards, so workers can process unrelated shards concurrently instead of waiting on one lock.
-- **Coalescing stays effective.** With the queue enabled, each shard still batches transactions that share the same `source`, `destination`, and `currency`, but with far less contention per pair than a single overloaded balance.
+- **Coalescing stays effective.** With queued processing, each shard still batches transactions in the same `currency` that share a balance, but with far less contention than a single overloaded balance.
 
 ### How to use
 
 1. Create `N` shard balances on the same ledger.
 2. Implement a routing function in your application.
 3. If you use queued processing, tune queue throughput so workers can keep up once traffic spreads across shards (see below).
-4. If you use queued processing, enable coalescing for additional throughput (see [Coalescing](#coalescing)).
+4. If you use queued processing, coalescing already batches each shard's traffic (see [Coalescing](#coalescing)).
 
 If you use the default queue, raise queue capacity and worker concurrency gradually as load grows:
 
@@ -135,7 +131,7 @@ For full queue settings, see [queue configuration](/operating/configuration/queu
 
 ### When to use
 
-Choose balance sharding when one balance ID limits how much traffic your system can process, even after enabling the queue and coalescing.
+Choose balance sharding when one balance ID limits how much traffic your system can process, even with the queue and coalescing.
 
 It is a good fit when:
 
@@ -203,15 +199,17 @@ This helps isolate the hottest balance pairs from the rest of your queued traffi
 
 ### How to use
 
-To enable hot-lane routing, update your Blnk configuration file to include the following settings:
+Hot-lane routing is off by default. Turn it on in your Blnk configuration file.
 
 ```bash .env
 BLNK_QUEUE_ENABLE_HOT_LANE=true
 ```
 
+Once it is on, you do not mark any balance as hot. Blnk counts lock contention for each pair and moves a pair to the hot queue after `BLNK_QUEUE_HOT_PAIR_LOCK_CONTENTION_THRESHOLD` events, which is `3` by default.
+
 | Settings | Description |
 | :-- | :-- |
-| `BLNK_QUEUE_ENABLE_HOT_LANE` | Turns hot-lane routing on or off. |
+| `BLNK_QUEUE_ENABLE_HOT_LANE` | Hot-lane routing for queued transactions. Default `false`. |
 
 For the full Hot-lane routing settings, see [queue configuration](/operating/configuration/queue#hot-lane-routing-settings).
 

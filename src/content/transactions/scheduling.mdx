@@ -6,7 +6,7 @@ description: "Run a transaction at a later time."
 metaDescription: "Schedule transactions for a later date in your Blnk Ledger."
 ---
 
-Blnk supports scheduling a transaction for a later specified date. This can be useful for both one-time or recurring transactions that need to automatically happen at a certain date in the future.
+Blnk can hold a transaction until a set time, then apply it. Send `scheduled_for` with the transaction, and Blnk queues it until that time. Each request schedules one transaction, so a payment that repeats is scheduled once per run from your own job.
 
 ## Scheduling a transaction
 ### Using the API
@@ -134,6 +134,14 @@ Turn on **Schedule transaction** before you create the transaction, set the date
 ![Schedule transaction form](img/transactions/schedule-transaction-form.png)
 
 Scheduled transactions show with status `SCHEDULED` until that time. Blnk then processes them.
+
+## Recurring transactions
+
+To make a payment recur, such as a monthly subscription fee, create each transaction from your own job when it is due. Blnk schedules one transaction per request, so it does not repeat one for you.
+
+Run the job on the cadence you need, such as a cron job or a task queue. On each run, call [Create new transaction](/reference/create-transaction) for the next payment, with `scheduled_for` set to when it should apply.
+
+Give each run its own `reference`, such as `sub_1234_2027-01`. Blnk treats a reference it has already recorded as the same transaction, so reusing one does not record a second payment.
 
 ## Canceling a scheduled transaction
 
