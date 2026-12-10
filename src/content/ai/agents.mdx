@@ -1,0 +1,176 @@
+---
+title: "Agents"
+description: "Hand a back-office task to an agent, approve its steps, and run it again on a schedule."
+icon: "robot"
+enterprise: license
+noindex: true
+---
+
+An agent turns a plain-language request into a plan of ledger steps and runs that plan against one Core instance. Send a request such as "Review pending transactions above 250000 from the last 24 hours". The agent plans the work, checks each step against the tools and ledger scope you allow, then runs it.
+
+Each request is an agent job. Your app creates the job, waits while it runs, approves the steps that need a person, and reads the result. A finished job can be scheduled to run again.
+
+<Info>
+Agents are in beta.
+</Info>
+
+## Agents and MCP
+
+Agents and the [MCP server](/ai/mcp) both reach the same Core instance through Cloud. They differ in who drives the work.
+
+| | Agents | MCP server |
+| :--- | :--- | :--- |
+| Who sends the request | Your app, a worker, or an internal tool | An AI client such as Cursor, Claude Desktop, or ChatGPT |
+| How it runs | An async job that Cloud plans and runs | One tool call at a time, chosen by the client |
+| Approvals | A step can wait for approve or reject | The client decides |
+| Repeats | One-time or recurring schedules | None |
+
+## How a job runs
+
+Cloud claims a new job right away, builds a plan from the message, then runs the plan one step at a time.
+
+1. `planning`: Cloud turns the message into steps.
+2. `running`: Cloud runs the steps in order.
+3. `waiting_approval`: a step needs a person. The job stays here until you approve or reject it.
+4. `completed` or `failed`: the job has ended, and the result is ready.
+
+A job can also be `paused` by you, or `scheduled` when it waits for a set time. [Create agent job](/reference/create-agent#job-lifecycle) lists every status.
+
+## Set up an agent
+
+Agent jobs are part of the Enterprise API. On Blnk Cloud the host is `https://api.cloud.blnkfinance.com`. On a self-hosted [Enterprise Core](/deploy/enterprise), use `ENTERPRISE_PUBLIC_URL`.
+
+<Steps>
+<Step title="Connect a Core instance">
+
+Every job runs against one instance, picked by `instance_id`. Deploy one on [Blnk Cloud](/deploy/blnk-cloud), or connect your own Core to [Enterprise Core](/deploy/enterprise).
+
+On the dashboard home page, click the instance, then **Copy instance ID**. You can also read it from [Get instance](/reference/get-instance).
+
+![Open an instance from the home page and click Copy instance ID](img/ai/agents-step-1-copy-instance-id.webp)
+
+</Step>
+
+<Step title="Create a credential">
+
+Create an [Enterprise API key](/reference/enterprise-api-key) or an [OAuth](/access-control/oauth) client for the app that submits jobs. Send it in `X-blnk-key`.
+
+Open the workspace menu at the top left, click **Settings**, then **API keys**. Click **Create API key**, name the key, and select **Full access (\*)**. There is no separate agents scope.
+
+Full access is limited to the permissions of your role. Managing agents needs `agents.write`, which the built-in `operator` role has. See [RBAC](/access-control/rbac).
+
+![Open Settings from the workspace menu, go to API keys, then name a new key and select Full access](img/ai/agents-step-2-create-api-key.webp)
+
+</Step>
+
+<Step title="Create a job">
+
+Call [Create agent job](/reference/create-agent) with the request in `message`. Store the `job_id` from the response.
+
+<Tabs>
+  <Tab title="Create agent job">
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST "https://api.cloud.blnkfinance.com/agents/jobs?instance_id=instance_073f7ffe-9dfd-42ce-aa50-d1dca1788adc" \
+      -H "X-blnk-key: <api-key>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "message": "Review pending transactions above 250000 from the last 24 hours and summarize suspicious patterns.",
+        "config": {
+          "approved_tools": ["filter.transactions", "watch.assessments.create", "llm.summarize"]
+        },
+        "filters": {
+          "ledger_ids": ["ldg_049495c6-356e-4ebc-a45e-60d1e1e16afb"]
+        }
+      }'
+    ```
+    </CodeGroup>
+
+    | Field | Description | Required |
+    | :--- | :--- | :--- |
+    | `instance_id` | Core instance the job runs against. Sent in the query string. | Yes |
+    | `message` | The request, in plain language. | Yes |
+    | `config.approved_tools` | Tools the job may use. Omit to allow every tool. | No |
+    | `filters.ledger_ids` | Ledgers the job may read or write. | No |
+  </Tab>
+  <Tab title="Response">
+    ```json 202 Accepted
+    {
+      "job_id": "job_1779300000000000000",
+      "status": "running",
+      "status_message": "Workflow executing.",
+      "links": {
+        "status": "/agents/jobs/job_1779300000000000000/status",
+        "result": "/agents/jobs/job_1779300000000000000/result",
+        "control": "/agents/jobs/job_1779300000000000000/control"
+      }
+    }
+    ```
+
+    | Field | Description |
+    | :--- | :--- |
+    | `job_id` | Id of the job. Status, result, and control calls use it. |
+    | `status` | Where the job is now. |
+    | `links` | Paths for the status, result, and control calls on this job. |
+  </Tab>
+</Tabs>
+
+</Step>
+
+<Step title="Follow the job to its result">
+
+Poll [Get job status](/reference/get-agent-status) for progress and approval state. When the job is `completed` or `failed`, call [Get job result](/reference/get-agent-result).
+
+To skip polling, set `config.callbacks.success_url` and `config.callbacks.failure_url` when you create the job. Cloud posts the result to that URL when the job ends.
+
+</Step>
+
+<Step title="Approve waiting steps">
+
+When the status is `waiting_approval`, call [Control agent job](/reference/control-agent) with `approve` or `reject`. Send `approver_id` and `reason` so the decision is recorded.
+
+</Step>
+</Steps>
+
+## Limit what an agent can do
+
+An agent only does what the job allows. Set the limits when you create the job.
+
+| Setting | What it limits |
+| :--- | :--- |
+| `config.approved_tools` | The tools a step may use, such as `filter.transactions` or `transactions.create`. A plan that needs any other tool fails before it runs. |
+| `filters` | The records a step may read or write, listed in `ledger_ids`, `balance_ids`, `identity_ids`, and `transaction_ids`. A step that touches a record outside those lists fails. |
+| `config.skip_approval` | Leave it `false` so steps that need approval wait for a person. `true` approves them automatically. |
+
+[Create agent job](/reference/create-agent#tool-allowlist) maps each step type to the tools it needs.
+
+## Run a job on a schedule
+
+A job that already has a plan can run again without a new message. Call [Control agent job](/reference/control-agent) with `action: "schedule"`.
+
+- `schedule.mode: "once"` creates a child job that starts at `schedule.run_at`.
+- `schedule.mode: "recurring"` creates a template that runs the same plan on `schedule.cron_expr`, in `schedule.timezone`.
+
+```bash Schedule a daily run
+curl -X POST "https://api.cloud.blnkfinance.com/agents/jobs/job_1779300000000000000/control" \
+  -H "X-blnk-key: <api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "schedule",
+    "schedule": {
+      "mode": "recurring",
+      "cron_expr": "0 9 * * *",
+      "timezone": "Africa/Lagos",
+      "name": "Daily pending review"
+    }
+  }'
+```
+
+<RelatedTopics
+  items={[
+    { title: "Create agent job", href: "/reference/create-agent" },
+    { title: "Control agent job", href: "/reference/control-agent" },
+    { title: "MCP server", href: "/ai/mcp" },
+    { title: "RBAC", href: "/access-control/rbac" },
+  ]}
+/>
