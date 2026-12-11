@@ -39,11 +39,13 @@ interface Props {
 	endpoint?: string;
 	enterprise?: string;
 	toc?: boolean;
+	/** The page is one full-size canvas: title block hidden (kept for screen readers and search), no TOC. */
+	canvas?: boolean;
 	tutorial?: boolean;
 	steps?: { id: string; title: string }[];
 }
 
-const { title, documentTitle, description, indexable, headings, markdown, lede, method, endpoint, enterprise, toc = true, tutorial = false, steps } =
+const { title, documentTitle, description, indexable, headings, markdown, lede, method, endpoint, enterprise, toc = true, canvas = false, tutorial = false, steps } =
 	Astro.props;
 const notice = enterprise?.trim();
 const showTryIt = false;
@@ -272,7 +274,7 @@ function structuredData(page: {
 				)
 			}
 			{tutorial && <TutorialBanner />}
-			<div class:list={['shell', { tutorial: !toc }]}>
+			<div class:list={['shell', { tutorial: !toc && !canvas, 'canvas-page': canvas }]}>
 				<Nav />
 				<main>
 					<article
@@ -280,9 +282,9 @@ function structuredData(page: {
 						data-pagefind-body={indexable ? '' : undefined}
 						data-pagefind-meta={indexable && sectionName ? `section:${sectionName}` : undefined}
 					>
-						{label && <p class="page-label">{label}</p>}
-						<h1 data-pagefind-meta={indexable ? `title, description:${description}` : undefined}>{title}</h1>
-						{pageDescription && <p class="page-description">{pageDescription}</p>}
+						{label && <p class:list={['page-label', { 'sr-only': canvas }]}>{label}</p>}
+						<h1 class:list={[{ 'sr-only': canvas }]} data-pagefind-meta={indexable ? `title, description:${description}` : undefined}>{title}</h1>
+						{pageDescription && <p class:list={['page-description', { 'sr-only': canvas }]}>{pageDescription}</p>}
 						{
 							method && endpoint && (
 								<div class="endpoint">
