@@ -9,13 +9,21 @@ enterprise: license
 
 Run SQL with [Create new query](/reference/create-new-query), then save and schedule the reports you want to keep.
 
-In Insights, the **Queries** tab holds that work: **Saved**, **Scheduled**, and **History**.
+In Insights, that work sits in **Saved**, **Scheduled**, and **History**. **Templates** holds ready-made queries.
 
 A query is one read-only DuckDB `SELECT` or `WITH`. Start from a [template](/lake/templates), or paste your own statement.
 
 ## What you can query
 
-The lake has four tables: `transactions`, `balances`, `ledgers`, and `identity`. Open [Schema](/lake/schema) for the columns and how they join.
+The lake has six tables.
+
+`transactions`, `balances`, `ledgers`, and `identity` copy your ledger.
+
+`external_transactions` holds the records you upload for reconciliation.
+
+`anomalies` holds the issues monitoring finds.
+
+Open [Schema](/lake/schema) for the columns and how they join.
 
 A payment can be on the ledger before it shows up here. Keep that delay in mind for recent activity.
 
@@ -48,9 +56,11 @@ On `balances`, `ledgers`, and `identity`, that period is when the record was cre
     See [Create saved query](/reference/create-saved-lake-query).
   </Tab>
   <Tab title="Using the Dashboard">
-    Choose that period in the toolbar. The query is about those days, and no others.
+    Choose that period with **Select date range** above the editor. The query is about those days, and no others.
 
-    ![Date range in the Insights toolbar, beside Run](img/insights/insights-sql-workbench.png)
+    A query cannot run until a date range is set.
+
+    ![The date range picker in Insights, with Last 7 days selected](img/insights/insights-date-range.png)
   </Tab>
 </Tabs>
 
@@ -65,8 +75,8 @@ PostgreSQL-only or MySQL-only syntax is not guaranteed to run. Any other stateme
 | Allowed | Rejected |
 | :-- | :-- |
 | One `SELECT` or `WITH` | `INSERT`, `UPDATE`, `DELETE`, DDL, `COPY`, `ATTACH`, or multiple statements |
-| `transactions`, `balances`, `ledgers`, `identity` | Any other table |
-| Named columns | `SELECT *` |
+| The six lake tables in [What you can query](#what-you-can-query) | Any other table |
+| Named columns on `balances` | `SELECT *` or amount columns, such as `balance` |
 
 Open [Schema](/lake/schema) for tables and how they connect, and [Write lake queries](/lake/write-queries) to learn the DuckDB syntax step by step.
 
@@ -91,9 +101,11 @@ Open [Schema](/lake/schema) for tables and how they connect, and [Write lake que
     Field details are on [Create new query](/reference/create-new-query).
   </Tab>
   <Tab title="Using the Dashboard">
-    Click **New query** to open a blank editor. Set the toolbar date range, paste a `SELECT` or `WITH`, and click **Run**.
+    Click **New query** to open a draft. Choose the period with **Select date range**, paste a `SELECT` or `WITH`, and click **Run query**.
 
-    ![Insights workbench after New query, with Untitled lake query and the Queries tab open](img/insights/workbench-new-query.png)
+    The results open as a table. Select **Chart** to plot them.
+
+    ![Open New query, write the SQL, set the date range, and run it](img/insights/insights-run-query.gif)
   </Tab>
 </Tabs>
 
@@ -122,11 +134,16 @@ Saving stores the SQL. It does not run the query.
     Run it later with `saved_query_id` on [Create new query](/reference/create-new-query). See [Create saved query](/reference/create-saved-lake-query).
   </Tab>
   <Tab title="Using the Dashboard">
-    Click **Save** after a run you want to keep. Until you save, the draft is named **Untitled lake query**.
+    In the draft, click **Save query**. Until you save, the draft is named **Untitled query**.
 
-    Saved queries live on this instance. Open one from **Saved** to put that SQL back in the editor.
+    - **Name** and **Description:** what the query answers
+    - **Date policy:** **Rolling range** with a **Lookback** of 7, 30, or 90 days, or **Fixed dates** with a **Date range**
 
-    ![Set the date range, run a query, then save it from Actions](img/insights/run-and-save.gif)
+    Click **Save query** in the dialog. Everyone in the workspace can see a saved query. Only you and workspace administrators can change it.
+
+    Saved queries are listed in **Saved**. Click one to run it, or open its menu and select **Edit query** to change it.
+
+    ![Open the query from its results, save it with a name and description, and find it in Saved](img/insights/insights-save-query.gif)
   </Tab>
 </Tabs>
 
@@ -155,20 +172,20 @@ A schedule runs the last saved SQL and keeps a result preview. It does not send 
     `0 9 * * *` is every day at 09:00 in that timezone. See [Schedule saved query](/reference/schedule-saved-lake-query).
   </Tab>
   <Tab title="Using the Dashboard">
-    **Schedule query** appears in **Actions** once the query is saved with no unsaved edits.
+    **Schedule query** sits beside **Save query** in the editor. It stays off until the query is saved and has no unsaved edits.
 
     <Steps>
       <Step title="Open the schedule">
-        Open **Actions**, then **Schedule query**.
+        Click **Schedule query**.
       </Step>
       <Step title="Set the schedule">
         - **Preset:** Hourly, Daily at 09:00, Weekly on Monday, or Monthly on the 1st.
         - **Cron expression:** fills from the preset. Leave it unless you need a custom schedule.
-        - **Timezone:** the timezone for the schedule
+        - **Timezone:** the timezone for the schedule. It starts as your browser's timezone.
 
-        Click **Save schedule**.
+        Click **Save schedule**. The query is listed in **Scheduled**. To stop it, open the schedule again and click **Remove schedule**.
 
-        ![Open Actions, choose Schedule query, pick a preset and timezone, then save the schedule](img/insights/schedule-query.gif)
+        ![Open a saved query, schedule it daily at 09:00 UTC, and find it in Scheduled](img/insights/insights-schedule-query.gif)
       </Step>
     </Steps>
   </Tab>
@@ -188,11 +205,11 @@ A schedule runs the last saved SQL and keeps a result preview. It does not send 
     ```
   </Tab>
   <Tab title="Using the Dashboard">
-    Use **History** to reopen SQL you already ran, including queries you never saved.
+    Open **History** to see past runs, including queries you never saved. Click a run to see its results again.
 
-    **Saved** is the query you chose to keep. History stores each execution.
+    **Saved** is the query you chose to keep. **History** stores each run.
 
-    ![Open History on the Queries tab to reopen a past run](img/insights/queries-history.gif)
+    ![Open History and click a run to see its results again](img/insights/insights-history.gif)
   </Tab>
 </Tabs>
 
@@ -208,12 +225,12 @@ A schedule runs the last saved SQL and keeps a result preview. It does not send 
     Check whether `balances`, `ledgers`, or `identity` were collapsed to one row per ID before the join. See [How they connect](/lake/schema#how-they-connect).
   </Accordion>
   <Accordion title="Open inflight holds look wrong">
-    Check that `start_date` and `end_date`, or the toolbar, cover the hold and its commit or void.
+    Check that `start_date` and `end_date`, or the date range in Insights, cover the hold and its commit or void.
 
     You can also use the [Open inflight holds](/lake/templates#catching-problems) template.
   </Accordion>
   <Accordion title="Query returns no rows">
-    Check `start_date` and `end_date`, or the toolbar. The range has to include the days you expect.
+    Check `start_date` and `end_date`, or the date range in Insights. The range has to include the days you expect.
   </Accordion>
   <Accordion title="Query fails with a type error">
     A column may be typed differently across days. Wrap dates and amounts in `TRY_CAST`.

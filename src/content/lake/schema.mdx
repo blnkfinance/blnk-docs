@@ -1,7 +1,7 @@
 ---
 title: "Schema"
 sidebarTitle: "Schema"
-description: "Read the four lake tables and how they connect."
+description: "Read the lake tables and how they connect."
 metaDescription: "Ledgers and identities connect to balances. Transactions connect to balances as source and destination."
 icon: "mind-map"
 enterprise: license
@@ -9,9 +9,14 @@ enterprise: license
 
 Call [Get lake schema](/reference/get-lake-schema) for the column names and types on an instance.
 
-In Insights, the **Schema** tab lists the same four tables: `transactions`, `balances`, `ledgers`, and `identity`.
+The lake has six tables. Four of them copy your ledger: `transactions`, `balances`, `ledgers`, and `identity`. They connect on shared IDs. A transaction can be read with the balance it touched, then the ledger and the identity that own that balance.
 
-They connect on shared IDs. A transaction can be read with the balance it touched, then the ledger and the identity that own that balance.
+Two more tables hold data from other parts of Blnk:
+
+- `external_transactions` holds the records you upload for [reconciliation](/reconciliations/external-data), such as a bank statement.
+- `anomalies` holds the issues Blnk finds in your instance's logs, traces, and metrics, when [monitoring](/operating/monitoring) is on.
+
+The date range you pick filters `external_transactions` by `date`, the date on the record. It filters every other table by `created_at`.
 
 ## How they connect
 
@@ -25,23 +30,14 @@ Each transaction points at two balances. **source** is where money leaves, and *
 
 ## Read the schema
 
-<Tabs>
-  <Tab title="Using the API">
-    Pass `instance_id` for the instance whose lake you are reading.
+Call [Get lake schema](/reference/get-lake-schema) with the `instance_id` whose lake you are reading.
 
-    ```bash cURL
-    curl -X GET 'https://api.cloud.blnkfinance.com/data/lake/schema?instance_id=YOUR_INSTANCE_ID' \
-      -H 'X-blnk-key: CLOUD_API_KEY'
-    ```
+```bash cURL
+curl -X GET 'https://api.cloud.blnkfinance.com/data/lake/schema?instance_id=YOUR_INSTANCE_ID' \
+  -H 'X-blnk-key: CLOUD_API_KEY'
+```
 
-    The response lists public columns only. See [Get lake schema](/reference/get-lake-schema).
-  </Tab>
-  <Tab title="Using the Dashboard">
-    Open **Insights** and select the **Schema** tab. It lists the tables and columns for the active instance.
-
-    ![Insights Schema tab with tables, columns, and a preview of ledger rows](img/insights/schema-tab.jpg)
-  </Tab>
-</Tabs>
+The response lists public columns only. The tables below show the same columns.
 
 ## Tables and columns
 
@@ -97,7 +93,35 @@ Each transaction points at two balances. **source** is where money leaves, and *
     | `created_at` | When the identity was created |
     | `meta_data` | Custom JSON you attached |
   </Tab>
+  <Tab title="external_transactions">
+    | Column | What it is |
+    | :-- | :-- |
+    | `id` | Primary key. The ID you gave the record in your upload |
+    | `amount` | Amount on the record, such as `100.50` |
+    | `currency` | Currency code |
+    | `reference` | Reference on the record. Match it to `reference` in `transactions` |
+    | `description` | Narration on the record |
+    | `date` | Date on the record. The date range filters on this column |
+    | `source` | Where the file came from, such as `Stripe`, as set when you uploaded it |
+    | `upload_id` | ID of the upload the record came from |
+  </Tab>
+  <Tab title="anomalies">
+    | Column | What it is |
+    | :-- | :-- |
+    | `created_at` / `detected_at` | When Blnk found the issue |
+    | `kind` | What went wrong, such as `SLOW_RESPONSE`, `LOCK_CONTENTION`, `DB_UNAVAILABLE`, or `DUPLICATE_REFERENCE` |
+    | `severity` | `warning` or `critical` |
+    | `signal` | Where Blnk found it: `logs`, `traces`, or `metrics` |
+    | `summary` / `detail` | A short description, and more detail when there is any |
+    | `count` | How many times the same issue was seen in one batch |
+    | `trace_id` / `span_id` | The trace and span to open in monitoring, when the issue came from a trace |
+    | `org_id` / `instance_id` / `dsn_id` | Where the issue came from |
+  </Tab>
 </Tabs>
+
+<Note>
+`anomalies` is not the same as alerts. Alerts are the records you flag or create in **Alerts**. See [Alerts](/alerts/overview).
+</Note>
 
 <RelatedTopics
   items={[
@@ -106,5 +130,7 @@ Each transaction points at two balances. **source** is where money leaves, and *
     { title: "Templates", href: "/lake/templates" },
     { title: "Get lake schema", href: "/reference/get-lake-schema" },
     { title: "Transaction lifecycle", href: "/transactions/transaction-lifecycle" },
+    { title: "External data", href: "/reconciliations/external-data" },
+    { title: "Monitoring", href: "/operating/monitoring" },
   ]}
 />

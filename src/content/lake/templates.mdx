@@ -7,7 +7,11 @@ icon: "file-check"
 enterprise: license
 ---
 
-The **Templates** tab has ready-made DuckDB `SELECT` and `WITH` statements for common reports. To get started, set the toolbar date range, pick a template, and click **Run**. This page outlines more examples for common reporting scenarios in production.
+In Insights, **Templates** has ready-made DuckDB `SELECT` and `WITH` statements for common reports. Click a template to run it. To change the dates or the SQL, open **Actions** on the results and select **Edit query**.
+
+![The Templates list in Insights](img/insights/insights-templates.png)
+
+This page lists each template and when to use it.
 
 ## Reporting volume
 
@@ -92,7 +96,7 @@ Run these when something looks off: rejections are climbing, money is sitting on
     ```
   </Tab>
   <Tab title="Open inflight holds">
-    Use this for money that is still on hold. Check the toolbar date range covers both the hold and its commit or void days. See [Commit and void inflight](/transactions/inflight/updating-inflight) and [Date range](/lake/queries#date-range).
+    Use this for money that is still on hold. Check the date range covers both the hold and its commit or void days. See [Commit and void inflight](/transactions/inflight/updating-inflight) and [Date range](/lake/queries#date-range).
 
     ```sql Open inflight holds expandable
     WITH outcomes AS (
@@ -187,41 +191,33 @@ Run these when you need to see which balances money is entering and leaving. Con
 Run these when you are checking the ledger shape: how many balances exist in the period, and whether any are missing an identity. This is not a live holdings report.
 
 <Tabs>
-  <Tab title="Counts by currency">
-    Use this for how many distinct balances appear in the selected date range, by currency. This is not a live total. For current holdings, use the [Ledger API](/reference/get-balance).
+  <Tab title="Balances by currency">
+    Use this for how many balances were created in the date range, by currency. This is not a live total. For current holdings, use the [Ledger API](/reference/get-balance).
 
-    ```sql Counts by currency
+    ```sql Balances by currency
     SELECT
       currency,
       COUNT(*) AS balance_count
-    FROM (
-      SELECT
-        balance_id,
-        ANY_VALUE(currency) AS currency
-      FROM balances
-      GROUP BY balance_id
-    ) unique_balances
+    FROM balances
     GROUP BY currency
     ORDER BY balance_count DESC
     LIMIT 1000
     ```
   </Tab>
-  <Tab title="No identity">
-    Use this for balances in the selected date range with no `identity_id` or `indicator`. If a later day outside the range linked the balance, widen the range or confirm on the live ledger.
+  <Tab title="Balances with no identity">
+    Use this for balances in the date range with no `identity_id` or `indicator`. If the balance was linked later, confirm on the live ledger.
 
-    ```sql No identity
+    ```sql Balances with no identity
     SELECT
       balance_id,
-      ANY_VALUE(currency) AS currency,
-      ANY_VALUE(ledger_id) AS ledger_id,
-      ANY_VALUE(indicator) AS indicator,
-      MIN(TRY_CAST(created_at AS TIMESTAMP)) AS created_at
+      currency,
+      ledger_id,
+      indicator,
+      created_at
     FROM balances
-    GROUP BY balance_id
-    HAVING
-      BOOL_AND(identity_id IS NULL)
-      AND BOOL_AND(indicator IS NULL OR indicator = '')
-    ORDER BY created_at DESC
+    WHERE identity_id IS NULL
+      AND (indicator IS NULL OR indicator = '')
+    ORDER BY TRY_CAST(created_at AS TIMESTAMP) DESC
     LIMIT 1000
     ```
   </Tab>
