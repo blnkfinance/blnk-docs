@@ -1,0 +1,580 @@
+---
+title: "Write lake queries"
+sidebarTitle: "Write queries"
+description: "Learn the SQL the data lake runs, from your first SELECT to joins, totals, time, and window functions."
+metaDescription: "A step-by-step guide to writing DuckDB SQL against the Blnk data lake, with one running example: select and filter rows, join tables, sum amounts, bucket by time, and read meta_data."
+icon: "code"
+enterprise: license
+---
+
+Lake queries run on DuckDB SQL, the dialect Insights and [Create new query](/reference/create-new-query) use. If you know PostgreSQL, most of it carries over. The examples show you the rest, each one on the same small wallet app and with the rows it returns.
+
+## Concepts
+
+The lake holds a read-only copy of four ledger tables: `transactions`, `balances`, `ledgers`, and `identity`. It also holds `external_transactions` and `anomalies`, which this page does not use. Each transaction moves money from a `source` balance to a `destination` balance. Each balance belongs to a ledger, and can belong to an identity. [Schema](/lake/schema) lists every column.
+
+### The example
+
+The examples use a small wallet app over three days, 1 to 3 December 2026. It has two customers, Alice and Ben, and these balances:
+
+| balance_id | ledger_id | identity_id | currency | indicator |
+| :-- | :-- | :-- | :-- | :-- |
+| `bln_world_usd` | `general_ledger_id` | | USD | `@WorldUSD` |
+| `bln_fees_usd` | `general_ledger_id` | | USD | `@FeesUSD` |
+| `bln_world_gbp` | `general_ledger_id` | | GBP | `@WorldGBP` |
+| `bln_alice_usd` | `ldg_customers` | `idt_alice` | USD | |
+| `bln_alice_gbp` | `ldg_customers` | `idt_alice` | GBP | |
+| `bln_ben_usd` | `ldg_customers` | `idt_ben` | USD | |
+
+The IDs are shortened so the results are easy to read. A real balance ID looks like `bln_0be360ca-86fe-457d-be43-daa3f966d8f0`. Balances with an indicator, such as `@WorldUSD`, sit in the General Ledger, whose ID is `general_ledger_id`.
+
+Over those three days, Alice and Ben top up their wallets, Alice sends Ben 40 USD and pays a fee, and Ben's card payment is held and then captured.
+
+To follow along on your own instance, set the date range to the days you want to see. Your rows will differ, but every query works the same way.
+
+### Three things that apply to every query
+
+1. **The date range runs first.** Blnk opens only the days you chose, and your SQL runs on those rows. `WHERE` can narrow them, but it cannot reach days outside the range. See [Date range](/lake/queries#date-range).
+2. **Cast a column before you sort, compare, or add it.** The lake is built from daily files, and a column can be text in one file and a number in another. Wrap it in `TRY_CAST` to get the type you need:
+
+   ```sql
+   TRY_CAST(created_at AS TIMESTAMP)    -- a time
+   TRY_CAST(precise_amount AS HUGEINT)  -- a whole number
+   ```
+
+   If a value cannot be converted, `TRY_CAST` returns `NULL`. `CAST` would stop the whole query instead.
+3. **Each query is one read-only statement.** It starts with `SELECT` or `WITH`, and names the columns it needs. [What the lake does not allow](#what-the-lake-does-not-allow) has the full list of rules.
+
+## Query a table
+
+A `SELECT` names the columns you want, `FROM` names the table, and `WHERE` keeps the rows that match. A customer writes in about the transfer with reference `p2p_001`, so start there.
+
+```sql One transfer
+SELECT transaction_id, reference, status, amount, currency
+FROM transactions
+WHERE reference = 'p2p_001'
+```
+
+| transaction_id | reference | status | amount | currency |
+| :-- | :-- | :-- | :-- | :-- |
+| txn_03 | p2p_001 | APPLIED | 40 | USD |
+
+A transaction can also leave more than one row. Each change of state is saved as a new row, with its own `transaction_id` and a `parent_transaction` that points to the row before it. Ben's card payment was held, then captured the next morning:
+
+```sql One card payment
+SELECT transaction_id, reference, status, parent_transaction, amount
+FROM transactions
+WHERE description = 'Card hold'
+```
+
+| transaction_id | reference | status | parent_transaction | amount |
+| :-- | :-- | :-- | :-- | :-- |
+| txn_05 | card_001 | INFLIGHT | `NULL` | 120 |
+| txn_06 | cap_001 | APPLIED | txn_05 | 120 |
+
+The capture is a new `APPLIED` row with its own reference, linked to the hold by `parent_transaction`. Two other cases add rows too:
+
+- A transaction sent through the API without `skip_queue` is saved as `QUEUED` first. The row that applies it gets the same reference with `_q` on the end. Transactions you create in Blnk Cloud skip the queue, so they have no `QUEUED` row.
+- A queued transaction that fails, for example for lack of funds, leaves a `REJECTED` row.
+
+See [Transaction lifecycle](/transactions/transaction-lifecycle). This matters as soon as you count or add anything. To see each payment once, keep the state you care about, which is usually `APPLIED`.
+
+```sql Applied USD transactions
+SELECT transaction_id, reference, description, amount
+FROM transactions
+WHERE status = 'APPLIED'
+  AND currency = 'USD'
+```
+
+| transaction_id | reference | description | amount |
+| :-- | :-- | :-- | :-- |
+| txn_01 | dep_001 | Card top-up | 500 |
+| txn_02 | dep_002 | Bank top-up | 250 |
+| txn_03 | p2p_001 | Lunch split | 40 |
+| txn_04 | fee_001 | Transfer fee | 1.5 |
+| txn_06 | cap_001 | Card hold | 120 |
+
+Strings use single quotes. Double quotes are for column names, so `status = "APPLIED"` looks for a column named `APPLIED` and fails.
+
+### Sort and limit
+
+`ORDER BY` sorts the result, and `LIMIT` caps how many rows come back. Here are the three most recent applied transactions.
+
+```sql Latest applied transactions
+SELECT transaction_id, description, amount, currency, created_at
+FROM transactions
+WHERE status = 'APPLIED'
+ORDER BY TRY_CAST(created_at AS TIMESTAMP) DESC
+LIMIT 3
+```
+
+| transaction_id | description | amount | currency | created_at |
+| :-- | :-- | :-- | :-- | :-- |
+| txn_07 | Bank top-up | 300 | GBP | 2026-12-03 16:20:00 |
+| txn_06 | Card hold | 120 | USD | 2026-12-03 09:45:00 |
+| txn_04 | Transfer fee | 1.5 | USD | 2026-12-02 12:30:02 |
+
+`DESC` sorts newest first. Leave it out, or write `ASC`, for oldest first. `created_at` is cast to a `TIMESTAMP` so it sorts as a time and not as text.
+
+### Compute a column
+
+A column in the result can be a calculation. `AS` gives it a name. `amount` is handy for reading, but it is a floating-point number, so for money you add up, work from `precise_amount`, the exact amount in minor units, and `precision`, the number of minor units in one whole unit. See [Precision](/transactions/precision).
+
+```sql Minor units and whole units
+SELECT
+  reference,
+  precise_amount,
+  precision,
+  TRY_CAST(precise_amount AS HUGEINT) / TRY_CAST(precision AS HUGEINT) AS whole_units
+FROM transactions
+WHERE status = 'APPLIED'
+  AND currency = 'USD'
+```
+
+| reference | precise_amount | precision | whole_units |
+| :-- | :-- | :-- | :-- |
+| dep_001 | 50000 | 100 | 500 |
+| dep_002 | 25000 | 100 | 250 |
+| p2p_001 | 4000 | 100 | 40 |
+| fee_001 | 150 | 100 | 1.5 |
+| cap_001 | 12000 | 100 | 120 |
+
+`HUGEINT` is DuckDB's 128-bit integer. It holds minor-unit amounts that are too large for `BIGINT`.
+
+<Note>
+In DuckDB, `/` always returns a fraction, even between two integers, so `150 / 100` is `1.5`. PostgreSQL returns `1`. Use `//` when you want whole-number division.
+</Note>
+
+### Each value once
+
+`DISTINCT` removes repeated rows. This lists every status that appears in the range.
+
+```sql Statuses in the range
+SELECT DISTINCT status
+FROM transactions
+ORDER BY status
+```
+
+| status |
+| :-- |
+| APPLIED |
+| INFLIGHT |
+
+### More ways to filter
+
+`AND` keeps rows that match both conditions, and `OR` keeps rows that match either. `AND` is applied before `OR`, so wrap `OR` conditions in parentheses. This finds every applied movement on Alice's USD balance, in or out, and labels the direction with `CASE`.
+
+```sql Alice's USD activity
+SELECT
+  reference,
+  CASE WHEN source = 'bln_alice_usd' THEN 'out' ELSE 'in' END AS direction,
+  amount
+FROM transactions
+WHERE status = 'APPLIED'
+  AND (source = 'bln_alice_usd' OR destination = 'bln_alice_usd')
+ORDER BY TRY_CAST(created_at AS TIMESTAMP)
+```
+
+| reference | direction | amount |
+| :-- | :-- | :-- |
+| dep_001 | in | 500 |
+| p2p_001 | out | 40 |
+| fee_001 | out | 1.5 |
+
+`CASE WHEN ... THEN ... ELSE ... END` returns a value for each row. It is SQL's version of if and else. Without the parentheses, the query would also return every row where Alice is the destination, whatever its status.
+
+| You want | Write |
+| :-- | :-- |
+| One of several values | `status IN ('APPLIED', 'INFLIGHT')` |
+| Text that contains a word, any case | `description ILIKE '%top-up%'` |
+| Text that contains a word, exact case | `description LIKE '%Top-up%'` |
+| A missing value | `identity_id IS NULL` |
+| A default for a missing value | `COALESCE(indicator, 'none') AS indicator` |
+| Amounts in a range | `TRY_CAST(precise_amount AS HUGEINT) BETWEEN 10000 AND 50000` |
+
+`ILIKE` is DuckDB's case-insensitive `LIKE`. `BETWEEN` includes both ends, so with a `precision` of `100`, the range above is 100.00 to 500.00. Filter on `currency` too, because the same number is a different amount in another currency.
+
+<Warning>
+`NOT IN` returns no rows when its list contains a `NULL`. This most often happens with a subquery, such as `identity_id NOT IN (SELECT identity_id FROM balances)` when some balances have no identity. Filter out the `NULL`s inside the subquery, or use `NOT EXISTS`.
+</Warning>
+
+## Join tables
+
+A transaction names balances by ID. To see who received money, follow `destination` to the balance, and the balance's `identity_id` to the person. A `JOIN` puts the matching rows from two tables side by side.
+
+```sql Who received money
+SELECT
+  tx.reference,
+  tx.amount,
+  tx.currency,
+  b.balance_id,
+  i.first_name
+FROM transactions tx
+JOIN balances b ON b.balance_id = tx.destination
+JOIN identity i ON i.identity_id = b.identity_id
+WHERE tx.status = 'APPLIED'
+ORDER BY TRY_CAST(tx.created_at AS TIMESTAMP)
+```
+
+| reference | amount | currency | balance_id | first_name |
+| :-- | :-- | :-- | :-- | :-- |
+| dep_001 | 500 | USD | bln_alice_usd | Alice |
+| dep_002 | 250 | USD | bln_ben_usd | Ben |
+| p2p_001 | 40 | USD | bln_ben_usd | Ben |
+| dep_003 | 300 | GBP | bln_alice_gbp | Alice |
+
+`tx`, `b`, and `i` are aliases, short names for each table. `tx.reference` means the `reference` column of `transactions`. Use an alias when a query has more than one table, so each column is clear.
+
+Two applied transactions are missing. The fee went to `@FeesUSD`, and the card capture went to `@WorldUSD`. Those balances belong to your app, not to a person, so their `identity_id` is empty and `JOIN` finds no identity to match. A `JOIN` keeps only rows that match on both sides.
+
+A `LEFT JOIN` keeps every row from the table on the left, and fills the columns it could not match with `NULL`.
+
+```sql Every destination, with or without an owner
+SELECT
+  tx.reference,
+  tx.amount,
+  tx.currency,
+  b.indicator,
+  i.first_name
+FROM transactions tx
+LEFT JOIN balances b ON b.balance_id = tx.destination
+LEFT JOIN identity i ON i.identity_id = b.identity_id
+WHERE tx.status = 'APPLIED'
+ORDER BY TRY_CAST(tx.created_at AS TIMESTAMP)
+```
+
+| reference | amount | currency | indicator | first_name |
+| :-- | :-- | :-- | :-- | :-- |
+| dep_001 | 500 | USD | `NULL` | Alice |
+| dep_002 | 250 | USD | `NULL` | Ben |
+| p2p_001 | 40 | USD | `NULL` | Ben |
+| fee_001 | 1.5 | USD | @FeesUSD | `NULL` |
+| cap_001 | 120 | USD | @WorldUSD | `NULL` |
+| dep_003 | 300 | GBP | `NULL` | Alice |
+
+Use `LEFT JOIN` when a missing match should still show up. On the lake that happens often, for a second reason too: the date range also applies to `balances`, `ledgers`, and `identity`, by the day each record was created. A balance created before the range is not in `balances` for this run, so an inner `JOIN` would drop every transaction on it.
+
+<Tip>
+Qualify columns with an alias, such as `tx.status`, and not with the table name, such as `transactions.status`. Blnk renames the table when a statement uses only one, and the table-name form stops matching.
+</Tip>
+
+<Note>
+The same balance, ledger, or identity can appear on more than one row in the lake. On a real instance, collapse each one to a single row before you join, or every match multiplies your counts. [Build a query in steps](#build-a-query-in-steps) shows how.
+</Note>
+
+## Add up rows
+
+An aggregate function turns many rows into one value: `COUNT`, `SUM`, `AVG`, `MIN`, and `MAX`. `GROUP BY` gives you one result row per group. Here is the applied volume in each currency.
+
+```sql Applied volume by currency
+SELECT
+  currency,
+  COUNT(*) AS transactions,
+  SUM(TRY_CAST(precise_amount AS HUGEINT)) AS total_minor_units,
+  SUM(TRY_CAST(precise_amount AS HUGEINT)) / 100 AS total
+FROM transactions
+WHERE status = 'APPLIED'
+GROUP BY currency
+ORDER BY currency
+```
+
+| currency | transactions | total_minor_units | total |
+| :-- | :-- | :-- | :-- |
+| GBP | 1 | 30000 | 300 |
+| USD | 5 | 91150 | 911.5 |
+
+Let's break that down.
+
+- `WHERE` runs first and keeps the six applied rows. `GROUP BY` then splits them into a GBP group and a USD group, and each aggregate runs once per group.
+- `total_minor_units` is exact. Use it when you reconcile. The API returns it as a string, so large totals keep every digit.
+- `total` divides by `100` because every row in this example has a `precision` of `100`. When precisions differ, divide each row first: `SUM(TRY_CAST(precise_amount AS DECIMAL(38, 8)) / TRY_CAST(precision AS DECIMAL(38, 8)))`. That gives a decimal for reports and charts, not an exact figure.
+- Always group by `currency`. A total across currencies adds dollars to pounds.
+
+### Filter groups with HAVING
+
+`WHERE` filters rows before they are grouped. `HAVING` filters the groups after the aggregates are computed. This keeps only the balances that received more than 100.00 USD.
+
+```sql Balances that received over 100 USD
+SELECT
+  destination,
+  SUM(TRY_CAST(precise_amount AS HUGEINT)) / 100 AS received
+FROM transactions
+WHERE status = 'APPLIED'
+  AND currency = 'USD'
+GROUP BY destination
+HAVING SUM(TRY_CAST(precise_amount AS HUGEINT)) > 10000
+ORDER BY received DESC
+```
+
+| destination | received |
+| :-- | :-- |
+| bln_alice_usd | 500 |
+| bln_ben_usd | 290 |
+| bln_world_usd | 120 |
+
+You cannot write `WHERE SUM(...) > 10000`, because `WHERE` runs before there are any sums.
+
+### Count several things at once
+
+DuckDB adds two shortcuts that keep report queries short. `FILTER (WHERE ...)` limits one aggregate to some rows, and `GROUP BY ALL` groups by every selected column that is not an aggregate.
+
+```sql Outcomes by currency
+SELECT
+  currency,
+  COUNT(*) FILTER (WHERE status = 'APPLIED') AS applied,
+  COUNT(*) FILTER (WHERE status = 'INFLIGHT') AS held,
+  COUNT(*) FILTER (WHERE status = 'APPLIED' AND parent_transaction IS NOT NULL) AS captured
+FROM transactions
+GROUP BY ALL
+ORDER BY currency
+```
+
+| currency | applied | held | captured |
+| :-- | :-- | :-- | :-- |
+| GBP | 1 | 0 | 0 |
+| USD | 5 | 1 | 1 |
+
+`held` is `1` even though Ben's card hold was later captured. The `INFLIGHT` row stays in the lake, next to the `APPLIED` row that captured it, which is why `captured` is also `1`.
+
+## Work with time
+
+Lake times are in UTC. Cast `created_at` to a `TIMESTAMP`, then use `DATE_TRUNC` to round it down to a day, week, or month.
+
+```sql Applied USD volume per day
+SELECT
+  DATE_TRUNC('day', TRY_CAST(created_at AS TIMESTAMP)) AS day,
+  COUNT(*) AS transactions,
+  SUM(TRY_CAST(precise_amount AS HUGEINT)) / 100 AS volume
+FROM transactions
+WHERE status = 'APPLIED'
+  AND currency = 'USD'
+GROUP BY ALL
+ORDER BY day
+```
+
+| day | transactions | volume |
+| :-- | :-- | :-- |
+| 2026-12-01 00:00:00 | 2 | 750 |
+| 2026-12-02 00:00:00 | 2 | 41.5 |
+| 2026-12-03 00:00:00 | 1 | 120 |
+
+| You want | Write |
+| :-- | :-- |
+| Day, week, or month buckets | `DATE_TRUNC('week', TRY_CAST(created_at AS TIMESTAMP))`. Weeks start on Monday. |
+| One part of a time | `EXTRACT(hour FROM ...)`, or `dow` for the day of the week, where Sunday is `0` |
+| Rows after a point in the range | `TRY_CAST(created_at AS TIMESTAMP) >= TIMESTAMP '2026-12-02 00:00:00'` |
+| A time shifted by a day | `TRY_CAST(created_at AS TIMESTAMP) + INTERVAL 1 DAY` |
+| Minutes between two times | `date_diff('minute', start_time, end_time)` |
+| A label such as `2026-12` | `strftime(TRY_CAST(created_at AS TIMESTAMP), '%Y-%m')` |
+
+## Read meta_data
+
+`meta_data` holds the JSON you attached to a record. Read one key with `->>` and a path that starts with `$.`. The example app stores a `channel` key on each transaction.
+
+```sql Applied USD volume by channel
+SELECT
+  meta_data->>'$.channel' AS channel,
+  COUNT(*) AS transactions,
+  SUM(TRY_CAST(precise_amount AS HUGEINT)) / 100 AS volume
+FROM transactions
+WHERE status = 'APPLIED'
+  AND currency = 'USD'
+  AND (meta_data->>'$.channel') IS NOT NULL
+GROUP BY ALL
+ORDER BY volume DESC
+```
+
+| channel | transactions | volume |
+| :-- | :-- | :-- |
+| card | 2 | 620 |
+| bank | 1 | 250 |
+| app | 2 | 41.5 |
+
+- `->>` returns text. Cast it before math: `TRY_CAST(meta_data->>'$.fee' AS DECIMAL(38, 8))`.
+- A nested key uses a longer path, such as `meta_data->>'$.customer.tier'`.
+- A record without the key returns `NULL`.
+- Keep a `->>` expression in parentheses inside `WHERE`, so it is clear which part the condition applies to.
+
+## Build a query in steps
+
+`WITH` names an intermediate result, so a long question becomes a few short steps. Each step is a common table expression (CTE), and the final `SELECT` reads from them.
+
+On a real instance, use a step to collapse balances to one row each before you join, as the note in [Join tables](#join-tables) says. `ANY_VALUE` picks one value per group.
+
+```sql Applied volume by ledger
+WITH balances_one AS (
+  SELECT balance_id, ANY_VALUE(ledger_id) AS ledger_id
+  FROM balances
+  GROUP BY balance_id
+),
+ledgers_one AS (
+  SELECT ledger_id, ANY_VALUE(name) AS ledger_name
+  FROM ledgers
+  GROUP BY ledger_id
+)
+SELECT
+  l.ledger_name,
+  tx.currency,
+  COUNT(*) AS received,
+  SUM(TRY_CAST(tx.precise_amount AS HUGEINT)) / 100 AS volume
+FROM transactions tx
+LEFT JOIN balances_one b ON b.balance_id = tx.destination
+LEFT JOIN ledgers_one l ON l.ledger_id = b.ledger_id
+WHERE tx.status = 'APPLIED'
+GROUP BY ALL
+ORDER BY l.ledger_name, tx.currency
+```
+
+| ledger_name | currency | received | volume |
+| :-- | :-- | :-- | :-- |
+| Customer wallets | GBP | 1 | 300 |
+| Customer wallets | USD | 3 | 790 |
+| General Ledger | USD | 2 | 121.5 |
+
+A step can also join a table to itself. Ben's card payment was held as `INFLIGHT` and captured the next morning. The capture points back to the hold through `parent_transaction`, so this measures how long each hold stayed open. See [Commit and void inflight](/transactions/inflight/updating-inflight).
+
+```sql Time on hold
+WITH outcomes AS (
+  SELECT parent_transaction AS inflight_id, status AS outcome,
+    TRY_CAST(created_at AS TIMESTAMP) AS outcome_at
+  FROM transactions
+  WHERE status IN ('APPLIED', 'VOID')
+)
+SELECT h.reference, o.outcome,
+  date_diff('minute', TRY_CAST(h.created_at AS TIMESTAMP), o.outcome_at) AS minutes_on_hold
+FROM transactions h
+JOIN outcomes o ON o.inflight_id = h.transaction_id
+WHERE h.status = 'INFLIGHT'
+ORDER BY minutes_on_hold DESC
+```
+
+| reference | outcome | minutes_on_hold |
+| :-- | :-- | :-- |
+| card_001 | APPLIED | 945 |
+
+A hold and its outcome can fall on different days. Set the range to cover both, or the hold will not find its outcome.
+
+- Give each step a name that is not a lake table or `t`. Blnk uses those names for the lake tables.
+- `WITH RECURSIVE` is not supported.
+
+## Rank and compare rows
+
+A window function computes over a set of related rows without collapsing them into one. `OVER (...)` says which rows: `PARTITION BY` splits them into groups, and `ORDER BY` sets the order inside each group.
+
+`ROW_NUMBER` numbers the rows in each group. This ranks every transfer within its currency, largest first.
+
+```sql Largest transfers per currency
+SELECT
+  reference,
+  currency,
+  amount,
+  ROW_NUMBER() OVER (
+    PARTITION BY currency
+    ORDER BY TRY_CAST(precise_amount AS HUGEINT) DESC
+  ) AS rank_in_currency
+FROM transactions
+WHERE status = 'APPLIED'
+QUALIFY rank_in_currency <= 2
+ORDER BY currency, rank_in_currency
+```
+
+| reference | currency | amount | rank_in_currency |
+| :-- | :-- | :-- | :-- |
+| dep_003 | GBP | 300 | 1 |
+| dep_001 | USD | 500 | 1 |
+| dep_002 | USD | 250 | 2 |
+
+`QUALIFY` filters on a window result, the way `HAVING` filters on an aggregate. Here it keeps the top two in each currency.
+
+`LAG` reads the value from the previous row in the window. This compares each day's USD volume with the day before.
+
+```sql Day-over-day USD volume
+WITH daily AS (
+  SELECT
+    DATE_TRUNC('day', TRY_CAST(created_at AS TIMESTAMP)) AS day,
+    SUM(TRY_CAST(precise_amount AS HUGEINT)) / 100 AS volume
+  FROM transactions
+  WHERE status = 'APPLIED' AND currency = 'USD'
+  GROUP BY ALL
+)
+SELECT day, volume, LAG(volume) OVER (ORDER BY day) AS previous_day
+FROM daily
+ORDER BY day
+```
+
+| day | volume | previous_day |
+| :-- | :-- | :-- |
+| 2026-12-01 00:00:00 | 750 | `NULL` |
+| 2026-12-02 00:00:00 | 41.5 | 750 |
+| 2026-12-03 00:00:00 | 120 | 41.5 |
+
+The first day has no day before it, so `previous_day` is `NULL`.
+
+A running `SUM(...) OVER (ORDER BY day)` adds up volume inside the date range. It is not a balance. For what a balance holds, use [Get balance](/reference/get-balance) or [Historical balances](/balances/historical-balances).
+
+## What the lake does not allow
+
+The lake is read-only, and Blnk checks each statement before it runs.
+
+| Rule | What it means for your SQL |
+| :-- | :-- |
+| One `SELECT` or `WITH` | A trailing `;` is fine. Any other `;`, even inside a string, is rejected. |
+| Lake tables by name | Write `transactions`, not `blnk.transactions`. File readers such as `read_parquet(...)` are rejected. |
+| Named columns | List the columns you need. `SELECT *` is rejected on `balances`, and so are its amount columns, such as `balance` and `inflight_balance`. |
+| No internal columns | Names that start with `_blnk_` or `__lake_` are rejected. |
+| Up to 5,000 rows | A statement that returns more rows fails instead of being cut short. Insights and the API keep a preview of the first 1,000. |
+| Times in UTC | Lake queries run with the time zone set to UTC. |
+
+<Warning>
+Blnk rejects a statement that contains a write or admin word anywhere in its text, including inside a string or a comment: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `COPY`, `ATTACH`, `DETACH`, `PRAGMA`, `SET`, `RESET`, `CALL`, `INSTALL`, `LOAD`, `EXPORT`, `IMPORT`, `VACUUM`, or `CHECKPOINT`.
+
+Only whole words count, so `created_at` passes, but `ILIKE '%reset%'` and `-- update later` do not. The same applies to a `meta_data` key with one of these names. A dollar sign followed by a digit, such as `'$50'`, is also rejected.
+</Warning>
+
+## Keep queries fast
+
+- Set the date range to the days the question needs. It decides how much the lake reads, and `WHERE` does not.
+- Add up in SQL. A grouped result is a few rows, while raw rows run into the 5,000-row limit.
+- Add `LIMIT` to every query that returns rows rather than groups.
+- Name only the columns you use. Each extra column is more to read.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="INVALID_SQL: keyword is not allowed in a read-only query">
+    The statement contains a blocked word somewhere, often in a string, a comment, or a `meta_data` key. See the warning in [What the lake does not allow](#what-the-lake-does-not-allow).
+  </Accordion>
+  <Accordion title="UNKNOWN_TABLE or SCHEMA_NOT_ALLOWED">
+    Check the name after `FROM` or `JOIN`. Use the lake table name alone, such as `transactions`, without a schema in front.
+  </Accordion>
+  <Accordion title="TABLE_FUNCTION_NOT_ALLOWED">
+    A function such as `read_parquet(...)` sits after `FROM` or `JOIN`. Query the lake tables instead.
+  </Accordion>
+  <Accordion title="COLUMN_NOT_ALLOWED">
+    The statement reads `SELECT *` or an amount column on `balances`. List the columns you need, and work out amounts from `transactions`.
+  </Accordion>
+  <Accordion title="Referenced table not found">
+    A column is qualified with the table name, such as `transactions.status`. Use an alias instead. See the tip in [Join tables](#join-tables).
+  </Accordion>
+  <Accordion title="A cast or conversion error">
+    Replace `CAST` with `TRY_CAST`. See [Concepts](#concepts).
+  </Accordion>
+  <Accordion title="Joined columns are empty">
+    The balance, ledger, or identity was created outside the date range, or it has no owner. Widen the range, or keep the `LEFT JOIN` and read the IDs.
+  </Accordion>
+  <Accordion title="Totals are double what you expect">
+    The query counts every state of each transaction. Filter `status`, usually to `APPLIED`. See [Query a table](#query-a-table).
+  </Accordion>
+  <Accordion title="Recent transactions are missing">
+    The lake is a copy of your ledger that Blnk updates after a delay, so the newest records can take a while to appear. Run the query again later, or read recent records from the API.
+  </Accordion>
+</AccordionGroup>
+
+<RelatedTopics
+  items={[
+    { title: "Queries", href: "/lake/queries" },
+    { title: "Schema", href: "/lake/schema" },
+    { title: "Templates", href: "/lake/templates" },
+    { title: "Create new query", href: "/reference/create-new-query" },
+  ]}
+/>
