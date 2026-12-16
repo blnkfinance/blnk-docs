@@ -9,6 +9,7 @@ Open these pages first:
 - Inflight: /transactions/inflight/create-inflight, then /transactions/transaction-lifecycle
 - Lifecycle and QUEUED: /transactions/transaction-lifecycle and /transactions/parent-transactions
 - Reconciliation: /reconciliations/overview
+- Reports and SQL over history: /lake/write-queries, then /lake/schema
 - Precision: /transactions/precision
 - Webhooks: /webhooks/overview
 - Cloud: /deploy/blnk-cloud
@@ -27,3 +28,16 @@ Use this when you are about to post, hold, or confirm a movement. Read /referenc
 Choose inflight when other work is still outstanding. The settled balance does not move until commit or void. QUEUED, HTTP 200, or a successful SDK response is not proof the money applied unless the call was synchronous and the body says so.
 
 Read /migrations/core/upgrade and the migration guides between the installed Core version and the current one before you treat the current docs as binding for an older Core.
+
+# report
+
+Use this when the task is a report, a total, a trend, or any SQL over ledger history in Blnk Cloud. The data lake holds that history, and Insights or /reference/create-new-query runs DuckDB SQL over it.
+
+Read /lake/write-queries first, then /lake/schema for the columns and /lake/templates for ready-made queries. /lake/queries has the date range and the rules a query must pass.
+
+- Send one SELECT or WITH. The lake rejects a write or admin word, such as update, set, or drop, anywhere in the text, even in a string or a comment.
+- Use the six lake tables only. Do not use SELECT * or the amount columns on balances.
+- Cast amounts and times with TRY_CAST before you add, compare, or sort them, as the guide does.
+- Count money with status = 'APPLIED'. Each state of a transaction is its own row, and a queued transaction's applied row has _q on its reference.
+- A balance, ledger, or identity can have more than one row. Collapse each to one row before you join.
+- The date range filters every table by created_at, and external_transactions by date. Widen it when a join needs older rows.

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import guide from './orient.md?raw';
 import type { DocPage } from './corpus';
 import { loadCorpus } from './corpus';
+import { redirects } from '../ui/navigation';
 import { recordUsage, type UsageEvent } from './usage';
 import { AREAS, LIST_LIMIT, SEARCH_LIMIT, endpointPath, pagePath, readNote, searchScore, sectionUnder, sliceLines, snippet } from './text';
 
@@ -11,6 +12,7 @@ const INSTRUCTIONS = [
 	'Call orient on a new task, then search, list_pages, or get_operation, then read_page.',
 	'Pass design to orient when the ledger shape is still open.',
 	'Pass implement when the task is to post, hold, or confirm a movement.',
+	'Pass report when the task is a report, a total, or SQL over ledger history in Blnk Cloud.',
 	'API reference beats a tutorial when they disagree.',
 	'Do not invent endpoints, fields, or statuses.',
 ].join(' ');
@@ -30,6 +32,17 @@ function taskGuide(task: string): string | undefined {
 		if (name?.trim() === task) return rest.join('\n').trim();
 	}
 	return undefined;
+}
+
+/** The page a docs path lands on after the site's redirects, without any #anchor. */
+export function followRedirects(path: string, table: Record<string, string> = redirects): string {
+	let current = path;
+	for (let hop = 0; hop < 5; hop++) {
+		const next = table[current];
+		if (!next) break;
+		current = pagePath(next.split('#')[0] ?? next);
+	}
+	return current;
 }
 
 function sdkName(id: string): string {
@@ -120,12 +133,15 @@ export async function createMcpServer(): Promise<McpServer> {
 			annotations: readOnly,
 		},
 		async ({ path, heading, offset }, extra) => {
-			const page = byHref.get(pagePath(path));
-			if (!page) return textResult(`No page at ${pagePath(path)}. Use search or list_pages.`, true);
+			const asked = pagePath(path);
+			const target = followRedirects(asked);
+			const page = byHref.get(target);
+			if (!page) return textResult(`No page at ${asked}. Use search or list_pages.`, true);
+			const moved = target === asked ? '' : `${asked} moved to ${page.href}.\n\n`;
 			const source = heading ? sectionUnder(page.markdown, heading) : page.markdown;
 			if (source === undefined) return textResult(`No heading "${heading}" on ${page.href}.`, true);
 			const slice = sliceLines(source, offset ?? 1);
-			const body = `${slice.text}${readNote(slice.remaining, slice.nextOffset)}`;
+			const body = `${moved}${slice.text}${readNote(slice.remaining, slice.nextOffset)}`;
 			return track(extra, 'read_page', { pagePath: page.href, pageTitle: page.title }, textResult(body));
 		},
 	);
@@ -180,14 +196,14 @@ export async function createMcpServer(): Promise<McpServer> {
 		'orient',
 		{
 			title: 'How to read Blnk',
-			description: 'How to read Blnk before you search. task is lookup (the default), design, or implement.',
-			inputSchema: { task: z.enum(['lookup', 'design', 'implement']).optional() },
+			description: 'How to read Blnk before you search. task is lookup (the default), design, implement, or report.',
+			inputSchema: { task: z.enum(['lookup', 'design', 'implement', 'report']).optional() },
 			annotations: readOnly,
 		},
 		async ({ task }, extra) => {
 			const name = task ?? 'lookup';
 			const body = taskGuide(name);
-			if (!body) return textResult('task must be lookup, design, or implement.', true);
+			if (!body) return textResult('task must be lookup, design, implement, or report.', true);
 			return track(extra, 'orient', { task: name }, textResult(body));
 		},
 	);

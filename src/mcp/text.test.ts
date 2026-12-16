@@ -47,3 +47,11 @@ test('secret comparison matches the full value', () => {
 	assert.equal(secretMatches('same-secret', 'other-secret'), false);
 	assert.equal(secretMatches('', 'same-secret'), false);
 });
+
+test('search matches plurals both ways', () => {
+	assert.ok(searchScore('Write lake queries', '', '', 'query') > 0);
+	assert.ok(searchScore('Reports', '', '', 'report') > 0);
+	assert.ok(searchScore('Report', '', '', 'reports') > 0);
+	assert.ok(searchScore('Balance', '', '', 'balances') > 0);
+	assert.equal(searchScore('Ledger', '', '', 'identity'), 0);
+});

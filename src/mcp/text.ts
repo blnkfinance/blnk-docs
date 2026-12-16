@@ -58,11 +58,18 @@ export function readNote(remaining: number, nextOffset: number | undefined): str
 	return `\n\n${lines}. Call read_page again with offset ${nextOffset}, or pass heading for one section.`;
 }
 
+/** Cut a plural or a final y, so query matches queries and reports matches report. Terms match as substrings. */
+function stem(term: string): string {
+	if (term.length <= 4) return term;
+	return term.replace(/(ies|es|s|y)$/, '');
+}
+
 function terms(query: string): string[] {
 	return query
 		.toLowerCase()
 		.split(/[^a-z0-9]+/)
-		.filter((term) => term.length > 1);
+		.filter((term) => term.length > 1)
+		.map(stem);
 }
 
 function fieldScore(text: string, queryTerms: string[], weight: number): number {
