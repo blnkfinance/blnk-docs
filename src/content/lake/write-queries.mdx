@@ -72,7 +72,9 @@ WHERE description = 'Card hold'
 | txn_05 | card_001 | INFLIGHT | `NULL` | 120 |
 | txn_06 | cap_001 | APPLIED | txn_05 | 120 |
 
-The capture is a new `APPLIED` row with its own reference, linked to the hold by `parent_transaction`. Two other cases add rows too:
+The capture is a new `APPLIED` row with its own reference, linked to the hold by `parent_transaction`. It does not carry the hold's reference. A void works the same way, and so does a hold that expires: Blnk voids it, and a `VOID` row points back to the hold. Before Core 0.15.8, an expired queued hold's `VOID` row points to its `QUEUED` placeholder instead. See the [0.15.8 migration guide](/migrations/core/v15-8-migration).
+
+Two other cases add rows too:
 
 - A transaction sent through the API without `skip_queue` is saved as `QUEUED` first. The row that applies it gets the same reference with `_q` on the end. Transactions you create in Blnk Cloud skip the queue, so they have no `QUEUED` row.
 - A queued transaction that fails, for example for lack of funds, leaves a `REJECTED` row.
@@ -259,7 +261,7 @@ Qualify columns with an alias, such as `tx.status`, and not with the table name,
 </Tip>
 
 <Note>
-The same balance, ledger, or identity can appear on more than one row in the lake. On a real instance, collapse each one to a single row before you join, or every match multiplies your counts. [Build a query in steps](#build-a-query-in-steps) shows how.
+The same balance, ledger, or identity can appear on more than one row in the lake, because the lake copies them as dated snapshots. On a real instance, collapse each one to a single row before you join, or every match multiplies your counts. [Build a query in steps](#build-a-query-in-steps) shows how. Transactions are copied once, so each `transaction_id` is on one row only.
 </Note>
 
 ## Add up rows
