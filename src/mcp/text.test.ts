@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lagosDate, lagosYesterday, olderThanDays } from './dates.ts';
 import { secretMatches } from './secret.ts';
-import { pagePath, readNote, searchScore, sectionUnder, sliceLines } from './text.ts';
+import { followRedirects, pagePath, readNote, searchScore, sectionUnder, sliceLines, stem } from './text.ts';
 
 test('page paths drop the markdown extension', () => {
 	assert.equal(pagePath('transactions/inflight.mdx'), '/transactions/inflight');
@@ -46,4 +46,29 @@ test('secret comparison matches the full value', () => {
 	assert.equal(secretMatches('same-secret', 'same-secret'), true);
 	assert.equal(secretMatches('same-secret', 'other-secret'), false);
 	assert.equal(secretMatches('', 'same-secret'), false);
+});
+
+test('search matches plurals both ways', () => {
+	assert.ok(searchScore('Write lake queries', '', '', 'query') > 0);
+	assert.ok(searchScore('Reports', '', '', 'report') > 0);
+	assert.ok(searchScore('Report', '', '', 'reports') > 0);
+	assert.ok(searchScore('Balance', '', '', 'balances') > 0);
+	assert.equal(searchScore('Ledger', '', '', 'identity'), 0);
+});
+
+test('stem cuts plurals without eating short words', () => {
+	assert.equal(stem('queries'), 'quer');
+	assert.equal(stem('query'), 'quer');
+	assert.equal(stem('reports'), 'report');
+	assert.equal(stem('notes'), 'note');
+	assert.equal(stem('dates'), 'date');
+	assert.equal(stem('matches'), 'match');
+	assert.equal(stem('address'), 'address');
+});
+
+test('read_page follows redirects, drops anchors, and stops on a loop', () => {
+	const table = { '/old': '/middle', '/middle': '/new#section', '/a': '/b', '/b': '/a' };
+	assert.equal(followRedirects('/old', table), '/new');
+	assert.equal(followRedirects('/same', table), '/same');
+	assert.ok(['/a', '/b'].includes(followRedirects('/a', table)));
 });
