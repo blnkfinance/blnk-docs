@@ -39,5 +39,6 @@ Read /lake/write-queries first, then /lake/schema for the columns and /lake/temp
 - Use the six lake tables only. Do not use SELECT * or the amount columns on balances.
 - Cast amounts and times with TRY_CAST before you add, compare, or sort them, as the guide does.
 - Count money with status = 'APPLIED'. Each state of a transaction is its own row, and a queued transaction's applied row has _q on its reference.
-- A balance, ledger, or identity can have more than one row. Collapse each to one row before you join.
+- A balance, ledger, or identity can have more than one row. Collapse each to one row before you join. A transaction_id is on one row only.
+- A capture or void of a hold is a new row with its own reference, and parent_transaction points to the hold. An expired hold is voided the same way.
 - The date range filters every table by created_at, and external_transactions by date. Widen it when a join needs older rows.
