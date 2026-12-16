@@ -59,9 +59,23 @@ export function readNote(remaining: number, nextOffset: number | undefined): str
 }
 
 /** Cut a plural or a final y, so query matches queries and reports matches report. Terms match as substrings. */
-function stem(term: string): string {
+export function stem(term: string): string {
 	if (term.length <= 4) return term;
-	return term.replace(/(ies|es|s|y)$/, '');
+	if (/(ies|y)$/.test(term)) return term.replace(/(ies|y)$/, '');
+	if (/(s|x|ch|sh)es$/.test(term)) return term.slice(0, -2);
+	if (/[^s]s$/.test(term)) return term.slice(0, -1);
+	return term;
+}
+
+/** The page a docs path lands on after the site's redirects, without any #anchor. */
+export function followRedirects(path: string, table: Record<string, string>): string {
+	let current = path;
+	for (let hop = 0; hop < 5; hop++) {
+		const next = table[current];
+		if (!next) break;
+		current = pagePath(next.split('#')[0] ?? next);
+	}
+	return current;
 }
 
 function terms(query: string): string[] {

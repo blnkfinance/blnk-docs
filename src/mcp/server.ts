@@ -6,7 +6,7 @@ import type { DocPage } from './corpus';
 import { loadCorpus } from './corpus';
 import { redirects } from '../ui/navigation';
 import { recordUsage, type UsageEvent } from './usage';
-import { AREAS, LIST_LIMIT, SEARCH_LIMIT, endpointPath, pagePath, readNote, searchScore, sectionUnder, sliceLines, snippet } from './text';
+import { AREAS, LIST_LIMIT, SEARCH_LIMIT, endpointPath, followRedirects, pagePath, readNote, searchScore, sectionUnder, sliceLines, snippet } from './text';
 
 const INSTRUCTIONS = [
 	'Call orient on a new task, then search, list_pages, or get_operation, then read_page.',
@@ -32,17 +32,6 @@ function taskGuide(task: string): string | undefined {
 		if (name?.trim() === task) return rest.join('\n').trim();
 	}
 	return undefined;
-}
-
-/** The page a docs path lands on after the site's redirects, without any #anchor. */
-export function followRedirects(path: string, table: Record<string, string> = redirects): string {
-	let current = path;
-	for (let hop = 0; hop < 5; hop++) {
-		const next = table[current];
-		if (!next) break;
-		current = pagePath(next.split('#')[0] ?? next);
-	}
-	return current;
 }
 
 function sdkName(id: string): string {
@@ -134,7 +123,7 @@ export async function createMcpServer(): Promise<McpServer> {
 		},
 		async ({ path, heading, offset }, extra) => {
 			const asked = pagePath(path);
-			const target = followRedirects(asked);
+			const target = followRedirects(asked, redirects);
 			const page = byHref.get(target);
 			if (!page) return textResult(`No page at ${asked}. Use search or list_pages.`, true);
 			const moved = target === asked ? '' : `${asked} moved to ${page.href}.\n\n`;
