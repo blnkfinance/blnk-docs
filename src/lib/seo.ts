@@ -1,4 +1,5 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { absoluteImageUrls } from './markdown-images';
 import { enterpriseNotice, isDropdown, itemPath, navigation, pageHref, pagePaths, tabGroups, type NavGroup, type NavItem } from '../ui/navigation';
 
 export const siteName = 'Blnk';
@@ -120,13 +121,24 @@ export function markdownPath(href: string): string {
 	return href === '/' ? '/index.md' : `${href}.md`;
 }
 
+/** The configured site, or undefined where `import.meta.env` does not exist (plain Node). */
+function configuredSite(): URL | undefined {
+	try {
+		const site = import.meta.env.SITE;
+		return site ? new URL(site) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export function pageMarkdown(
 	title: string,
 	description: string,
 	body: string | undefined,
 	notice?: string,
 ): string {
-	return [`# ${title}`, description.trim(), notice?.trim() ?? '', body?.trim() ?? ''].filter(Boolean).join('\n\n');
+	const markdown = [`# ${title}`, description.trim(), notice?.trim() ?? '', body?.trim() ?? ''].filter(Boolean).join('\n\n');
+	return absoluteImageUrls(markdown, requireSite(configuredSite()));
 }
 
 export type IndexablePage = {
