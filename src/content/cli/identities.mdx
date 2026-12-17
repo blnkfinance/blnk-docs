@@ -1,17 +1,18 @@
 ---
 title: "Identities"
 sidebarTitle: "Identities"
-description: "Use the Blnk CLI to list and create identities on your Core instance."
-metaDescription: "Use the Blnk CLI to list and create identities on your Core instance."
+description: "Use the Blnk CLI to list, create and update identities on your Core instance."
+metaDescription: "Use the Blnk CLI to list, create and update identities on your Core instance."
 icon: "user-3"
 ---
 
-Use the `identities` command to list people and organizations on Core, inspect one profile by ID, and register new identities interactively. Link identities to balances when you need a customer or counterparty on a ledger.
+Use the `identities` command to list people and organizations on Core, inspect one profile by ID, register new identities, and change the details on an identity. Link identities to balances when you need a customer or counterparty on a ledger.
 
 | Command | Alias | Description |
 | :-- | :-- | :-- |
 | list | l | Browse and filter identities; add `--id` for one record |
 | create | c | Register an identity with flags, or prompts when no field flags are passed |
+| update | u | Change fields on an identity |
 
 ## `list`
 
@@ -189,6 +190,65 @@ Identity created:
 }
 ```
 </CodeGroup>
+</Step>
+</Steps>
+
+## `update`
+
+Change fields on an identity. Pass only the fields you want to change; the rest stay as they are. Metadata keys are merged into the stored metadata, so keys you leave out are kept.
+
+Identities can't be deleted from the CLI.
+
+```bash blnk identities update
+blnk identities update <identity-id> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+Pass at least one field.
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--identity-type` | string | `individual` or `organization`. |
+| `--first-name` | string | First name. |
+| `--last-name` | string | Last name. |
+| `--other-names` | string | Other names. |
+| `--organization-name` | string | Organization name. |
+| `--gender` | string | Gender. |
+| `--dob` | string | Date of birth (ISO 8601). |
+| `--email` | string | Email address. |
+| `--phone` | string | Phone number. |
+| `--nationality` | string | Nationality. |
+| `--category` | string | Category, such as `customer` or `vip`. |
+| `--street` | string | Street address. |
+| `--city` | string | City. |
+| `--state` | string | State or region. |
+| `--post-code` | string | Postal code. |
+| `--country` | string | Country. |
+| `--metadata` | string | Metadata keys to merge in, as a JSON object. |
+| `--json` | boolean | Print the full API response as JSON. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Update an identity">
+```bash Update an identity wrap
+blnk identities update idt_b11ca39b-39fe-4c09-9982-d2723beb902f --category vip --metadata '{"tier":"gold"}'
+```
+
+<CodeGroup>
+```text 200 Success icon="check-circle"
+Identity updated:
+  identity_id: idt_b11ca39b-39fe-4c09-9982-d2723beb902f
+  changed: category, meta_data
+```
+```text No fields icon="close-circle" wrap
+✗ error: Identity update needs at least one field to change, such as --email or --metadata.
+```
+</CodeGroup>
+
+Check the result with `blnk identities list --id idt_b11ca39b-39fe-4c09-9982-d2723beb902f`.
 </Step>
 </Steps>
 

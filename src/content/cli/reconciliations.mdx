@@ -1,16 +1,18 @@
 ---
 title: "Reconciliation"
 sidebarTitle: "Reconciliation"
-description: "Use the Blnk CLI to upload records, start a run, and check reconciliations on your Core instance."
-metaDescription: "Use the Blnk CLI to upload records, start a run, and check reconciliations on your Core instance."
+description: "Use the Blnk CLI to upload records, manage matching rules, start a run, and check reconciliations on your Core instance."
+metaDescription: "Use the Blnk CLI to upload records, manage matching rules, start a run, and check reconciliations on your Core instance."
 icon: "balance"
 ---
 
-Use the `reconciliations` command to upload records, start runs, fetch one run, and list the runs you started.
+Use the `reconciliations` command to upload records, create matching rules, start runs, fetch one run, and list the runs you started.
 
 | Command | Alias | Description |
 | :-- | :-- | :-- |
 | upload | | Upload a CSV or JSON file of external records |
+| rules create | | Create a matching rule |
+| rules update | | Replace a matching rule |
 | start | | Start a batch reconciliation against an upload |
 | get | | Fetch one run by ID |
 | list | l | Show runs started from this machine |
@@ -69,8 +71,98 @@ blnk reconciliations list --json
 Upload a CSV or JSON file of external records. `--source` is optional.
 
 ```bash Upload wrap
-blnk reconciliations upload --file statement.csv --source Stripe --json
+blnk reconciliations upload --file statement.json --source Stripe --json
 ```
+
+## `rules create`
+
+Create a matching rule. A rule decides when an external record matches a ledger transaction, and all of its criteria must match. Pass the rule's ID to `blnk reconciliations start` with `--matching-rule-id`.
+
+```bash blnk reconciliations rules create
+blnk reconciliations rules create --name <name> --criteria <json> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Required | Description |
+| :-- | :-- | :-- | :-- |
+| `--name` | string | Yes | Rule name. |
+| `--criteria` | string | Yes | Criteria, as a JSON array. |
+| `--description` | string | No | What the rule is for. |
+| `--json` | boolean | No | Print the full API response as JSON. |
+| `-h, --help` | boolean | No | Show help for this command. |
+
+Each criterion in `--criteria` has these fields:
+
+| Field | Required | Description |
+| :-- | :-- | :-- |
+| `field` | Yes | `amount`, `currency`, `date`, `reference` or `description`. |
+| `operator` | Yes | `equals`, `greater_than`, `less_than` or `contains`. |
+| `allowable_drift` | No | How far a value may differ and still match: a fraction for `amount` (`0.01` is 1%), or seconds for `date`. |
+
+The CLI checks the criteria before it sends anything to Core. See [Matching rules](/reconciliations/matching-rules) for how Core applies them.
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Create a rule">
+```bash Create a matching rule wrap
+blnk reconciliations rules create --name "Amount and currency" --criteria '[{"field":"amount","operator":"equals","allowable_drift":0.01},{"field":"currency","operator":"equals"}]'
+```
+
+<CodeGroup>
+```text 200 Success icon="check-circle"
+Matching rule created:
+  rule_id: rule_6390d7a2-7281-4313-9cc8-62550fa2e9b4
+  name: Amount and currency
+  criteria: amount equals (drift 0.01), currency equals
+Use it with blnk reconciliations start --matching-rule-id rule_6390d7a2-7281-4313-9cc8-62550fa2e9b4. Save the ID: Core has no command to list rules.
+```
+```text Unknown operator icon="close-circle" wrap
+✗ error: Criterion 1: operator must be one of equals, greater_than, less_than, contains.
+```
+</CodeGroup>
+
+Save the `rule_id`. Core has no endpoint that lists matching rules, so the CLI can't show them later.
+</Step>
+</Steps>
+
+## `rules update`
+
+Replace a matching rule. The update replaces the whole rule, so pass the name and the full list of criteria you want to keep. The rule keeps its ID.
+
+Matching rules can't be deleted from the CLI.
+
+```bash blnk reconciliations rules update
+blnk reconciliations rules update <rule-id> --name <name> --criteria <json> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Required | Description |
+| :-- | :-- | :-- | :-- |
+| `--name` | string | Yes | Rule name. |
+| `--criteria` | string | Yes | The full criteria list, as a JSON array. |
+| `--description` | string | No | What the rule is for. |
+| `--json` | boolean | No | Print the full API response as JSON. |
+| `-h, --help` | boolean | No | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Replace a rule">
+```bash Replace a matching rule wrap
+blnk reconciliations rules update rule_6390d7a2-7281-4313-9cc8-62550fa2e9b4 --name "Amount only" --criteria '[{"field":"amount","operator":"equals","allowable_drift":0.02}]'
+```
+
+```text 200 Success icon="check-circle"
+Matching rule updated:
+  rule_id: rule_6390d7a2-7281-4313-9cc8-62550fa2e9b4
+  name: Amount only
+  criteria: amount equals (drift 0.02)
+```
+</Step>
+</Steps>
 
 ## `start`
 

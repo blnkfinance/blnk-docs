@@ -11,6 +11,8 @@ Use the `transactions` command to list transfers, inspect a single post, create 
 | Command | Alias | Description |
 | :-- | :-- | :-- |
 | list | l | Browse transfers with filters; add `--id` for one transaction |
+| get | | Get one transaction by ID or by reference |
+| lineage | | Show which providers funded a debit |
 | create | c | Post a transfer with flags, or prompts when no field flags are passed |
 | update | u | Commit, void, or refund an existing transaction |
 | bulk | | Create, commit, or void many transactions from a JSON file |
@@ -130,6 +132,85 @@ Transaction details:
 }
 ```
 </CodeGroup>
+</Step>
+</Steps>
+
+## `get`
+
+Get one transaction by its ID, or by the reference you gave it when you created it. Looking up by reference is useful when your application stores its own order or payment IDs as references.
+
+```bash blnk transactions get
+blnk transactions get <transaction-id> [options]
+blnk transactions get --reference <reference> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--reference` | string | Look the transaction up by its reference instead of its ID. |
+| `--json` | boolean | Print the full API response as JSON. |
+| `-h, --help` | boolean | Show help for this command. |
+
+Pass a transaction ID or `--reference`, not both.
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Get a transaction by reference">
+```bash Get by reference wrap
+blnk transactions get --reference order_1001
+```
+
+<CodeGroup>
+```text 200 Success icon="check-circle"
+Transaction details:
+  amount: 25.00 USD
+  transaction_id: txn_c701fe45-1c70-49c8-8f8c-3a16bab8b79b
+  source: bln_b5bea551-5167-4f7d-b911-fd3c2f5771a0
+  destination: bln_a3b6a0a4-ac0e-43d7-bd7e-658d2cfefe9b
+  reference: order_1001
+  status: APPLIED
+  created_at: 2026-12-17T16:53:42Z
+```
+```text Both passed icon="close-circle" wrap
+✗ error: Pass a transaction ID or --reference, not both.
+```
+</CodeGroup>
+</Step>
+</Steps>
+
+## `lineage`
+
+See which providers funded a debit. This works for transactions from a balance with [fund lineage](/transactions/lineage) turned on. Amounts are in minor units, as Core returns them.
+
+```bash blnk transactions lineage
+blnk transactions lineage <transaction-id> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--json` | boolean | Print the full API response as JSON. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Show a transaction's lineage">
+```bash Show lineage wrap
+blnk transactions lineage txn_c701fe45-1c70-49c8-8f8c-3a16bab8b79b
+```
+
+```text Source does not track lineage icon="info"
+Transaction lineage:
+  transaction_id: txn_c701fe45-1c70-49c8-8f8c-3a16bab8b79b
+  funded_by: none (the source balance does not track lineage)
+  shadow_transactions: 0
+```
+
+When the source balance tracks lineage, `funded_by` lists each provider and the amount it funded.
 </Step>
 </Steps>
 

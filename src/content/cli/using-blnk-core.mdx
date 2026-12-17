@@ -10,7 +10,7 @@ Use connection commands to create or confirm your connection with your Blnk Core
 
 ## `blnk connect`
 
-Point the CLI at Core, store your API key locally, and confirm the instance responds. Run this after install or whenever you switch environments. Use a Core URL for direct connect, or `--cloud` with an `instance_…` id when Blnk hosts the instance on Cloud.
+Point the CLI at Core, store your API key locally, and confirm the instance responds. Run this after install or whenever you switch environments. Use a Core URL for direct connect, or `--cloud` for Blnk Cloud. With `--cloud`, you can save only your workspace key first, then choose an instance with `--instance-id`.
 
 ```bash blnk connect
 blnk connect [url] [options]
@@ -27,8 +27,9 @@ blnk connect [url] [options]
 | Option | Type | Description |
 | :-- | :-- | :-- |
 | `--cloud` | boolean | Connect through the Blnk Cloud Enterprise proxy. |
-| `--instance-id` | string | Cloud instance id (`instance_…`). Required with `--cloud`. |
-| `--api-key` | string | API key without a prompt (workspace key for `--cloud`, Core key for direct). |
+| `--instance-id` | string | Cloud instance to work in (`instance_…`). Leave it out to save only the workspace key. |
+| `--api-key` | string | API key without a prompt (workspace key for `--cloud`, Core key for direct). With `--instance-id`, the saved workspace key is used when you leave this out. |
+| `--cloud-api-url` | string | Blnk Cloud API host. Defaults to `https://api.cloud.blnkfinance.com`. |
 | `-h, --help` | boolean | Show help for this command. |
 
 <SectionLabel icon="list-ordered">Usage</SectionLabel>
@@ -46,13 +47,11 @@ success:
   Successfully connected to "http://localhost:5001"
 ```
 </Step>
-<Step title="Blnk Cloud (managed instance)">
-On a managed instance, do not run `blnk connect` against the deployment URL with the workspace key from [Settings → API keys](https://cloud.blnkfinance.com/cloud/settings/api-keys). That key is for the Cloud API, not direct Core auth on the deployment hostname.
+<Step title="Blnk Cloud: save your workspace key">
+Create a workspace key in [Settings → API keys](https://cloud.blnkfinance.com/cloud/settings/api-keys), then pass `--cloud` with no instance. The CLI checks the key and saves it. You don't need an instance yet: [Cloud commands](/cli/cloud) such as `blnk cloud deployments create` only need this key.
 
-Instead, pass `--cloud` and the instance id from **Copy instance ID** in the Cloud dashboard. The CLI calls `https://api.cloud.blnkfinance.com/proxy/...` with your workspace key and routes the request to your instance. Resource commands such as `ledgers list` and `transactions create` use that path automatically.
-
-```bash Cloud proxy connect
-blnk connect --cloud --instance-id instance_abc123
+```bash Save the workspace key
+blnk connect --cloud
 ```
 
 ```text Prompts wrap
@@ -61,8 +60,28 @@ api key >
 
 ```text 200 Success icon="check-circle"
 success:
+  Saved workspace API key for https://api.cloud.blnkfinance.com
+```
+
+If you have no instance yet, create one with [`blnk cloud deployments create`](/cli/cloud#deployments-create). Its `instance_id` shows in `blnk cloud deployments get` once the status is `ACTIVE`.
+</Step>
+<Step title="Blnk Cloud: work in an instance">
+Pass `--cloud` and the instance id. Find it with [`blnk cloud instances list`](/cli/cloud#instances-list), or with **Copy instance ID** in the Cloud dashboard. The CLI reuses the workspace key you saved, so it does not ask for it again.
+
+```bash Cloud proxy connect
+blnk connect --cloud --instance-id instance_abc123
+```
+
+```text 200 Success icon="check-circle"
+success:
   Connected to Blnk Cloud proxy for "instance_abc123" at https://api.cloud.blnkfinance.com
 ```
+
+The CLI calls `https://api.cloud.blnkfinance.com/proxy/...` with your workspace key and routes each request to your instance. Resource commands such as `ledgers list` and `transactions create` use that path automatically. This works for managed instances and for self-hosted (on-prem) instances connected to your workspace.
+
+Do not run `blnk connect` against a deployment URL with your workspace key. That key is for the Cloud API, not direct Core auth on the deployment hostname.
+
+To use a different workspace key, pass `--api-key`, or run `blnk connect --cloud` again to save the new one.
 </Step>
 <Step title="Errors">
 <CodeGroup>
@@ -71,6 +90,12 @@ success:
 ```
 ```text Cloud workspace key icon="close-circle" wrap
 ✗ error: Invalid workspace API key. Create one under Cloud Settings > API keys and try again.
+```
+```text Saved key rejected icon="close-circle" wrap
+✗ error: Blnk Cloud rejected your saved workspace API key. Run blnk connect --cloud to save a new key, then try again.
+```
+```text No instance chosen icon="close-circle" wrap
+✗ error: No instance chosen. Run "blnk connect --cloud --instance-id instance_..." to work in a Cloud instance, or "blnk connect <url>" for your own Core.
 ```
 ```text Instance unreachable icon="close-circle" wrap
 ✗ error: Could not reach Blnk Core at http://localhost:5001. Check that it is running, or connect to another one with: blnk connect <url>
@@ -81,7 +106,7 @@ success:
 
 ## `blnk info`
 
-See how you are connected and whether the last health check succeeded.
+See how you are connected and whether the last health check succeeded. When a workspace key is saved, `info` also says so, because [Cloud commands](/cli/cloud) work with that key whether or not an instance is connected.
 
 ```bash blnk info
 blnk info
@@ -110,6 +135,7 @@ Current server connection:
 Current server connection:
   https://api.cloud.blnkfinance.com (instance instance_abc123) [+] connected
   mode: Blnk Cloud proxy
+  cloud workspace key: saved
 ```
 ```text Not connected icon="close-circle" wrap
 Current server connection:
@@ -128,6 +154,7 @@ Current server connection:
   items={[
     { title: "Install Core", href: "/" },
     { title: "Blnk Cloud", href: "/deploy/blnk-cloud" },
+    { title: "Cloud commands", href: "/cli/cloud" },
     { title: "Enterprise API", href: "/reference/enterprise" },
     { title: "Transactions", href: "/cli/transactions" },
   ]}

@@ -1,45 +1,194 @@
 ---
-title: "Open docs"
-sidebarTitle: "Open docs"
-description: "Open Blnk developer documentation from the CLI, or print Docs MCP install steps."
-metaDescription: "Open Blnk developer documentation from the CLI, or print Docs MCP install steps."
+title: "Docs"
+sidebarTitle: "Docs"
+description: "Search and read the Blnk docs from the terminal, find the docs for an API endpoint, or print Docs MCP install steps."
+metaDescription: "Search and read the Blnk docs from the terminal, find the docs for an API endpoint, or print Docs MCP install steps."
 icon: "bookmark"
 ---
 
-Open developer docs from the terminal, or print Docs MCP install steps for your coding agent.
+Search and read docs.blnkfinance.com without leaving the terminal. In a terminal, pages are formatted. When the output is piped, or a coding agent runs the command, pages print as Markdown.
 
 | Command | Description |
 | :-- | :-- |
-| (default) | Open the docs install page in your browser |
+| `<path>` | Read a docs page |
+| `search` | Search the docs |
+| `api` | Find the docs for an API endpoint |
+| `open` | Open a docs page in your browser |
+| `prefs` | Set the code language and colours for pages |
 | `mcp` | Print how to add the Blnk Docs MCP to your agent |
 
-## Open the docs
+Run `blnk docs` with no path to see this list in the terminal.
 
-Jump from the terminal to guides and API reference when `help` is not enough.
+## Read a page
+
+Print a docs page. Pass its path, or its full docs.blnkfinance.com URL.
 
 ```bash blnk docs
-blnk docs
+blnk docs <path> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--section` | string | Print one section of the page, by its heading. |
+| `--lang` | string | Show code examples in one language: `curl`, `typescript`, `go`, `python` or `java`. Defaults to cURL, or to your saved preference. |
+| `--raw` | boolean | Print the page's Markdown without formatting. |
+| `--no-pager` | boolean | Print straight to the terminal instead of a pager. |
+| `--json` | boolean | Print the page as JSON. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Read a page">
+```bash Read a page wrap
+blnk docs /transactions/inflight/commit-inflight
+```
+
+In a terminal, the page opens in a pager. Press `q` to leave it.
+</Step>
+<Step title="Read one section">
+```bash Read one section wrap
+blnk docs /transactions/inflight/commit-inflight --section "Schedule a commit"
+```
+
+<CodeGroup>
+```text Unknown section icon="close-circle" wrap
+✗ error: No section "Partial commit" on /transactions/inflight/commit-inflight. Sections on this page: Commit one transaction, Commit multiple inflights, Commit a split or a bulk batch, Verify the outcome, Schedule a commit, Error handling.
+```
+```text Unknown page icon="close-circle" wrap
+✗ error: No docs page at /nope. Search for it with: blnk docs search "nope"
+```
+</CodeGroup>
+</Step>
+</Steps>
+
+## `search`
+
+Search the docs by title and description. Each result ends with the command that reads that page.
+
+```bash blnk docs search
+blnk docs search <words> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--area` | string | Only search one area: `Core`, `Learn`, `API`, `"SDKs & CLI"` or `Watch`. |
+| `--json` | boolean | Print the results as JSON. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Search the docs">
+```bash Search wrap
+blnk docs search "inflight"
+```
+
+```text 200 Success icon="check-circle"
+Bulk commit inflight
+  API / Transactions
+  Commit several inflight transactions in one request.
+  blnk docs /reference/bulk-commit-inflight
+
+Bulk void inflight
+  API / Transactions
+  Void several inflight transactions in one request.
+  blnk docs /reference/bulk-void-inflight
+```
+</Step>
+</Steps>
+
+## `api`
+
+Find the API reference page for an endpoint, and the SDK pages for the same call. Write path parameters as the API reference does, such as `{transaction_id}`. If nothing matches, the closest API pages are listed.
+
+```bash blnk docs api
+blnk docs api <method> <path> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--json` | boolean | Print the pages as JSON. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Find an endpoint">
+```bash Find an endpoint wrap
+blnk docs api POST /transactions
+```
+
+```text 200 Success icon="check-circle"
+POST /transactions
+
+API
+  Create new transaction          blnk docs /reference/create-transaction
+  Dry-run a transaction           blnk docs /reference/dry-run
+  Split transactions              blnk docs /reference/split-transactions
+
+SDKs
+  TypeScript: Create transaction  blnk docs /sdks/typescript/transactions/create-transaction
+  Go: Create transaction          blnk docs /sdks/go/transactions/create-transaction
+  Python: Create transaction      blnk docs /sdks/python/transactions/create-transaction
+  Java: Create transaction        blnk docs /sdks/java/transactions/create-transaction
+```
+</Step>
+</Steps>
+
+## `open`
+
+Open the docs in your browser, at a page if you give one.
+
+```bash blnk docs open
+blnk docs open [path]
 ```
 
 <SectionLabel icon="list-ordered">Usage</SectionLabel>
 
 <Steps>
-<Step title="Open documentation">
-Run the command:
-
-```bash Open the docs
-blnk docs
+<Step title="Open a page">
+```bash Open a page wrap
+blnk docs open /reference/create-transaction
 ```
 
-<CodeGroup>
 ```text 200 Success icon="check-circle"
-Opening Blnk Docs
-  Opened https://docs.blnkfinance.com
+Opened https://docs.blnkfinance.com/reference/create-transaction
 ```
-```text Couldn't open browser icon="close-circle" wrap
-✗ error: Couldn't open browser. Please try again.
+</Step>
+</Steps>
+
+## `prefs`
+
+Save how docs pages look. `lang` is the language for code examples. `theme` sets the colours for a light or dark terminal; `auto` works on both. A `--lang` flag on a page overrides the saved language.
+
+```bash blnk docs prefs
+blnk docs prefs list [--json]
+blnk docs prefs set lang <curl|typescript|go|python|java>
+blnk docs prefs set theme <auto|light|dark>
+blnk docs prefs unset <lang|theme>
 ```
-</CodeGroup>
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Save a code language">
+```bash Show Python examples wrap
+blnk docs prefs set lang python
+blnk docs prefs list
+```
+
+```text 200 Success icon="check-circle"
+Docs preferences:
+  lang: python
+  theme: auto (default)
+```
 </Step>
 </Steps>
 
@@ -108,7 +257,6 @@ After you add the server, reload MCP or start a new chat if the tools do not app
 
 <RelatedTopics
   items={[
-    { title: "Install Core", href: "/" },
     { title: "API reference", href: "/reference/core" },
     { title: "Docs MCP", href: "/docs-mcp" },
   ]}
