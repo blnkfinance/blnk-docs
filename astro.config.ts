@@ -132,6 +132,47 @@ function face(weight: number, style: 'normal' | 'italic', file: string) {
 	};
 }
 
+const contentImageDir = join(root, 'src', 'content', 'img');
+const imageFile = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i;
+
+/**
+ * Publish `src/content/img` at `/img`, so the Markdown copies of pages can link each image by a
+ * URL that does not change between builds. The HTML pages still use Astro's optimized assets.
+ */
+function contentImages(): AstroIntegration {
+	return {
+		name: 'content-images',
+		hooks: {
+			'astro:server:setup': ({ server }) => {
+				server.middlewares.use('/img', async (req, res, next) => {
+					const name = decodeURIComponent((req.url ?? '').split('?')[0]);
+					const file = join(contentImageDir, name);
+					if (!imageFile.test(name) || relative(contentImageDir, file).startsWith('..')) return next();
+					try {
+						const body = await readFile(file);
+						const ext = name.split('.').pop()!.toLowerCase();
+						const type = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+						res.setHeader('Content-Type', type);
+						res.end(body);
+					} catch {
+						next();
+					}
+				});
+			},
+			'astro:build:done': async ({ dir }) => {
+				const output = join(fileURLToPath(dir), 'img');
+				await cp(contentImageDir, output, {
+					recursive: true,
+					filter: async (source) => {
+						if (imageFile.test(source)) return true;
+						return (await readdir(source).then(() => true, () => false));
+					},
+				});
+			},
+		},
+	};
+}
+
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://docs.blnkfinance.com',
@@ -140,7 +181,7 @@ export default defineConfig({
 	adapter: node({ mode: 'standalone', staticHeaders: true }),
 	prefetch: false,
 	redirects: docs.redirects,
-	integrations: [mdx(), pagefind(), pageCache()],
+	integrations: [mdx(), contentImages(), pagefind(), pageCache()],
 	markdown: {
 		processor: unified({
 			remarkPlugins: [remarkContentImages],
