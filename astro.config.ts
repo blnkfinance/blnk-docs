@@ -10,6 +10,7 @@ import { unified } from '@astrojs/markdown-remark';
 import { fenceMetaTransformer } from './src/lib/fence-meta';
 import { tokenClassTransformer } from './src/lib/token-class';
 import { remarkContentImages } from './src/lib/remark-content-images';
+import { relativeImagePaths } from './src/lib/markdown-images';
 import docs from './src/content/docs.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -147,20 +148,32 @@ async function builtMarkdown(dir: string, into: string[] = []): Promise<string[]
 	return into;
 }
 
-/** Fail the build when a Markdown copy links an image under `/img` that was not published. */
+/**
+ * Fail the build when a Markdown copy links an image under `/img` that was not published, or still
+ * has an `img/...` path that the rewrite in src/lib/markdown-images.ts missed.
+ */
 async function checkImageLinks(client: string, imageRoot: string) {
 	const escaped = imageRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	const link = new RegExp(`${escaped}([^)\\s"']+)`, 'g');
 	const missing = new Set<string>();
 	for (const file of await builtMarkdown(client)) {
 		const text = await readFile(file, 'utf8');
+		const page = relative(client, file);
 		for (const [, path] of text.matchAll(link)) {
-			const exists = await access(join(client, 'img', decodeURIComponent(path))).then(() => true, () => false);
-			if (!exists) missing.add(`${relative(client, file)}: img/${path}`);
+			let name: string;
+			try {
+				name = decodeURIComponent(path);
+			} catch {
+				missing.add(`${page}: img/${path} (not a valid URL path)`);
+				continue;
+			}
+			const exists = await access(join(client, 'img', name)).then(() => true, () => false);
+			if (!exists) missing.add(`${page}: img/${path}`);
 		}
+		for (const path of relativeImagePaths(text)) missing.add(`${page}: ${path} (still a relative path)`);
 	}
 	if (missing.size > 0) {
-		throw new Error(`Markdown links images that do not exist in src/content/img:\n${[...missing].join('\n')}`);
+		throw new Error(`Markdown copies link images that will not load:\n${[...missing].join('\n')}`);
 	}
 }
 
