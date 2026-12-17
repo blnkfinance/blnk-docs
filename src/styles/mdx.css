@@ -869,6 +869,294 @@ html[data-appearance='dark'] .field-required {
 	pointer-events: auto;
 }
 
+/* Icon controls in the top-right corner of a map. */
+.map-tools {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 2;
+	display: flex;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+	box-shadow: 0 1px 2px color-mix(in oklch, black 8%, transparent);
+}
+
+.map-tool {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+}
+
+.article a.map-tool {
+	color: var(--muted);
+	text-decoration: none;
+}
+
+.map-tool:hover,
+.article a.map-tool:hover,
+.map-tool[aria-pressed='true'] {
+	background: var(--fill);
+	color: var(--fg);
+}
+
+.map-tool .icon {
+	margin: 0;
+}
+
+.map-tool[hidden],
+.map-tool-on,
+.map-tool[aria-pressed='true'] .map-tool-off {
+	display: none;
+}
+
+.map-tool[aria-pressed='true'] .map-tool-on {
+	display: contents;
+}
+
+.map-tool-off {
+	display: contents;
+}
+
+/* Hover label under each icon. */
+.map-tool::after {
+	content: attr(data-tip);
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	padding: 4px 6px;
+	border-radius: 4px;
+	background: var(--fg);
+	color: var(--bg);
+	font-size: 12px;
+	line-height: 1;
+	white-space: nowrap;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms;
+}
+
+.map-tool:hover::after,
+.map-tool:focus-visible::after {
+	opacity: 1;
+}
+
+/* Christmas: the same frost as code blocks (html[data-season="christmas"],
+   assets in /season), laid over map figures. It fades on hover and is off
+   while a map is being edited, expanded, or on the "Build your map" board. */
+html[data-season='christmas'] .map:not(.map-board) .map-canvas {
+	isolation: isolate;
+}
+
+html[data-season='christmas'] .map:not(.map-board) .map-canvas::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	border-radius: 0.5rem;
+	pointer-events: none;
+	mix-blend-mode: multiply;
+	background-image: url('/season/fern-ne-light.svg'), url('/season/fern-sw-light.svg'),
+		url('/season/rime-light.png');
+	background-position: 100% 0, 0 100%, 0 0;
+	background-repeat: no-repeat, no-repeat, repeat;
+	background-size: 92px, 92px, 128px 128px;
+	box-shadow: inset 0 0 18px 3px #a8d0f080;
+	mask-image: radial-gradient(#0000 65%, #000 100%);
+	mask-position: 50%;
+	mask-size: 100% 100%;
+	mask-repeat: no-repeat;
+	transition: opacity 6s ease-in;
+}
+
+html[data-season='christmas'][data-appearance='dark'] .map:not(.map-board) .map-canvas::after {
+	mix-blend-mode: screen;
+	background-image: url('/season/fern-ne-dark.svg'), url('/season/fern-sw-dark.svg'),
+		url('/season/rime-dark.png');
+	box-shadow: inset 0 0 18px 3px #8db8e833;
+}
+
+html[data-season='christmas'] .map:not(.map-board) .map-canvas:is(:hover, :focus-within)::after {
+	opacity: 0.18;
+	transition: opacity 0.6s ease-out;
+}
+
+html[data-season='christmas'] :is(.map-editing, .map-expanded) .map-canvas::after {
+	content: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-season='christmas'] .map .map-canvas::after {
+		transition: none;
+	}
+}
+
+@media print, (forced-colors: active) {
+	html[data-season='christmas'] .map .map-canvas::after {
+		content: none;
+	}
+}
+
+/* A canvas page (`canvas: true`, Build your map): the board fills everything
+   right of the sidebar and below the header. The title block stays in the
+   page for screen readers and search, out of sight. */
+.canvas-page .sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.shell.canvas-page {
+	grid-template-columns: auto minmax(0, 1fr);
+}
+
+.shell.canvas-page main {
+	grid-column: 2 / -1;
+	padding: 0;
+}
+
+.canvas-page .article {
+	max-width: none;
+}
+
+.canvas-page .article .map-board {
+	width: 100%;
+	margin: 0;
+}
+
+.canvas-page .map-board .map-canvas,
+.canvas-page .map-board .map-canvas iframe {
+	border: 0;
+	border-radius: 0;
+}
+
+.canvas-page .map-board .map-canvas iframe {
+	display: block;
+	height: calc(100dvh - var(--header-block));
+}
+
+/* "Build your map": the whole app breaks out of the article column into the
+   space between the sidebar and the table of contents, so the canvas keeps its
+   desktop layout. */
+.article .map-board {
+	--board-width: min(1100px, calc(100vw - 2 * (16rem + 16px) - 3rem));
+	width: max(100%, var(--board-width));
+	margin-inline: min(0px, calc((100% - var(--board-width)) / 2));
+}
+
+/* The app's own toolbar owns the top edge, so the board's icons sit in the
+   free bottom-left corner, with labels above them. */
+.map-board .map-tools {
+	top: auto;
+	right: auto;
+	bottom: 12px;
+	left: 12px;
+}
+
+.map-board .map-tool::after {
+	top: auto;
+	right: auto;
+	bottom: calc(100% + 6px);
+	left: 0;
+}
+
+.map-board .map-canvas iframe {
+	height: min(48rem, calc(100dvh - 8rem));
+}
+
+@media (max-width: 1279px) {
+	.article .map-board {
+		--board-width: min(1100px, calc(100vw - 272px - 3rem));
+	}
+}
+
+@media (max-width: 767px) {
+	.article .map-board {
+		width: 100%;
+		margin-inline: 0;
+	}
+
+	.map-board .map-canvas iframe {
+		height: 75vh;
+	}
+}
+
+/* A figure being edited gets more room for the canvas tools. */
+.map-editing .map-canvas iframe {
+	height: 40rem;
+}
+
+/* The canvas wrapper is a manual popover so Expand can lift it into the top
+   layer. Until then it is an ordinary block in the page. */
+.map-canvas[popover] {
+	inset: auto;
+	width: auto;
+	height: auto;
+	margin: 0;
+	padding: 0;
+	overflow: visible;
+	border: 0;
+	background: none;
+	color: inherit;
+}
+
+.map-canvas[popover]:not(:popover-open) {
+	display: block;
+}
+
+/* Expanded: the same frame grows into a modal over the page. */
+.map-expanded .map-canvas {
+	position: fixed;
+	inset: 4vh 4vw;
+	z-index: 10001;
+	width: auto;
+	height: auto;
+	border-radius: 0.75rem;
+	background: var(--bg);
+	box-shadow: 0 24px 64px color-mix(in oklch, black 30%, transparent);
+}
+
+/* A popover backdrop lets clicks through to the page, so the dimmed layer is
+   our own: fixed to the viewport, behind the frame, and it closes the modal. */
+.map-scrim {
+	display: none;
+}
+
+.map-expanded .map-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	display: block;
+	background: color-mix(in oklch, black 45%, transparent);
+	cursor: zoom-out;
+}
+
+.map-expanded .map-canvas iframe,
+.map-expanded.map-editing .map-canvas iframe {
+	height: 100%;
+	border-radius: 0.75rem;
+}
+
+html.map-expanded-open {
+	overflow: hidden;
+}
+
 .article a.map-open .icon {
 	margin-inline-end: 0;
 }
@@ -1565,6 +1853,24 @@ html[data-appearance='dark'] .article pre span {
 
 	.map-canvas iframe {
 		height: 220px;
+	}
+
+	.map-editing .map-canvas iframe {
+		height: 70vh;
+	}
+
+	.map-tool {
+		width: 36px;
+		height: 36px;
+	}
+
+	.map-expanded .map-canvas {
+		inset: 0;
+		border-radius: 0;
+	}
+
+	.map-expanded .map-canvas iframe {
+		border-radius: 0;
 	}
 
 	.tooltip-tip {

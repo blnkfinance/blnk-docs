@@ -4,10 +4,18 @@ import Icon from './Icon.astro';
 interface Props {
 	src: string;
 	title?: string;
+	/**
+	 * The whole map app, toolbar included, for the "Build your map" page. `src`
+	 * is the app's address. A `?map=` link on the page opens that map instead.
+	 */
+	board?: boolean;
 }
 
 const hosts = new Set(['map.blnkfinance.com', 'map.blnkfinance.xyz']);
-const { src, title = 'Blnk map' } = Astro.props;
+const { src, title = 'Blnk map', board = false } = Astro.props;
+
+// Where "Build on this map" sends a figure. Keep in step with the page's path.
+const BOARD_PATH = '/ledgers/build-your-map';
 
 let url: URL | undefined;
 try {
@@ -17,24 +25,118 @@ try {
 }
 
 const allowed = url != null && url.protocol === 'https:' && hosts.has(url.hostname);
+
+// The editor loads the same link in a frame named `blnk-map-edit`, which tells
+// the canvas to keep its editing tools on. The name, not a query param, carries
+// the flag because short links redirect and drop the query.
+let editSrc = url?.toString();
+let figureSrc = url?.toString();
+
+// Local preview only: resolve the short link and load it (figure and editor)
+// from a canvas running on this machine, so canvas changes can be tried before they ship.
+const devOrigin: string | undefined = import.meta.env.DEV
+	? import.meta.env.PUBLIC_MAP_DEV_ORIGIN
+	: undefined;
+if (allowed && url && devOrigin && board) {
+	figureSrc = new URL(url.pathname + url.search, devOrigin).toString();
+} else if (allowed && url && devOrigin) {
+	try {
+		const res = await fetch(url, { redirect: 'manual' });
+		const target = new URL(res.headers.get('location') ?? url.toString(), url);
+		editSrc = new URL(target.pathname + target.search + target.hash, devOrigin).toString();
+		figureSrc = editSrc;
+	} catch {
+		/* keep the live link */
+	}
+}
+
+// Short links (map.blnkfinance.xyz/CODE) travel as just the code:
+// /ledgers/build-your-map?map=CODE. Anything else goes as the full link.
+const SHORT_HOST = 'map.blnkfinance.xyz';
+const shortCode =
+	url?.hostname === SHORT_HOST && /^\/[A-Za-z0-9_-]+$/.test(url.pathname) ? url.pathname.slice(1) : undefined;
+const boardHref = `${BOARD_PATH}?map=${shortCode ?? encodeURIComponent(url?.toString() ?? '')}`;
+
+// Local preview only: the board resolves `?map=CODE` here, so it opens on the
+// local canvas. The dev server renders each request, so the query is known.
+let devMapSrc: string | undefined;
+if (board && devOrigin) {
+	const code = Astro.url.searchParams.get('map');
+	if (code && /^[A-Za-z0-9_-]+$/.test(code)) {
+		try {
+			const res = await fetch(`https://${SHORT_HOST}/${code}`, { redirect: 'manual' });
+			const target = new URL(res.headers.get('location') ?? '', `https://${SHORT_HOST}`);
+			devMapSrc = new URL(target.pathname + target.search + target.hash, devOrigin).toString();
+		} catch {
+			/* fall back to the live link */
+		}
+	}
+}
 ---
 
 {
-	allowed && url && (
-		<div class="map">
-			<div class="map-canvas">
+	allowed && url && board && (
+		<div
+			class="map map-board"
+			data-blnk-map-figure
+			data-blnk-map-board
+			data-src={figureSrc}
+			data-dev-origin={devOrigin}
+			data-dev-map={devMapSrc}
+		>
+			<div class="map-canvas" popover="manual">
+				<div class="map-scrim" data-blnk-map-collapse aria-hidden="true" />
 				<iframe
-					src={url.toString()}
+					title={title}
+					name="blnk-map-app"
+					data-blnk-map
+					allow="clipboard-read; clipboard-write"
+					referrerpolicy="no-referrer"
+				/>
+				<div class="map-tools">
+					<button type="button" class="map-tool" data-blnk-map-expand aria-pressed="false" aria-label="Expand map" data-tip="Expand">
+						<span class="map-tool-off"><Icon icon="fullscreen" size={16} /></span>
+						<span class="map-tool-on"><Icon icon="fullscreen-exit" size={16} /></span>
+					</button>
+					<a class="map-tool" href={url.toString()} target="_blank" rel="noopener noreferrer" aria-label="Open the map app" data-tip="Open the map app">
+						<Icon icon="external-link" size={16} />
+					</a>
+				</div>
+			</div>
+		</div>
+	)
+}
+
+{
+	allowed && url && !board && (
+		<div class="map" data-blnk-map-figure data-src={figureSrc}>
+			<div class="map-canvas" popover="manual">
+				<div class="map-scrim" data-blnk-map-collapse aria-hidden="true" />
+				<iframe
+					src={figureSrc}
 					title={title}
 					data-blnk-map
+					allow="clipboard-read; clipboard-write"
 					loading="lazy"
 					referrerpolicy="no-referrer"
 				/>
+				<div class="map-tools">
+					<button type="button" class="map-tool" data-blnk-map-edit aria-pressed="false" aria-label="Edit map" data-tip="Edit map">
+						<span class="map-tool-off"><Icon icon="edit-2" size={16} /></span>
+						<span class="map-tool-on"><Icon icon="check" size={16} /></span>
+					</button>
+					<button type="button" class="map-tool" data-blnk-map-reset aria-label="Reset map" data-tip="Reset map" hidden>
+						<Icon icon="refresh-anticlockwise-1" size={16} />
+					</button>
+					<button type="button" class="map-tool" data-blnk-map-expand aria-pressed="false" aria-label="Expand map" data-tip="Expand">
+						<span class="map-tool-off"><Icon icon="fullscreen" size={16} /></span>
+						<span class="map-tool-on"><Icon icon="fullscreen-exit" size={16} /></span>
+					</button>
+					<a class="map-tool" href={boardHref} aria-label="Build on this map" data-tip="Build on this map">
+						<Icon icon="mind-map" size={16} />
+					</a>
+				</div>
 			</div>
-			<a class="map-open" href={url.toString()} target="_blank" rel="noopener noreferrer">
-				<Icon icon="external-link" size={16} />
-				View full map
-			</a>
 		</div>
 	)
 }
@@ -54,6 +156,19 @@ const allowed = url != null && url.protocol === 'https:' && hosts.has(url.hostna
 		frame.contentWindow?.postMessage({ type: THEME, theme: appearance() }, '*');
 	const sendAll = () => frames().forEach(send);
 
+	// The canvas reads `?theme=` before it first paints, so a frame we load
+	// ourselves starts on the docs' theme instead of flashing the system one.
+	// Short links drop the query when they redirect; the message still applies.
+	const withTheme = (src: string) => {
+		try {
+			const link = new URL(src);
+			link.searchParams.set('theme', appearance());
+			return link.toString();
+		} catch {
+			return src;
+		}
+	};
+
 	window.addEventListener('message', (event) => {
 		if (event.data?.type !== READY) return;
 		for (const frame of frames()) if (frame.contentWindow === event.source) send(frame);
@@ -72,8 +187,117 @@ const allowed = url != null && url.protocol === 'https:' && hosts.has(url.hostna
 		attributes: true,
 		attributeFilter: ['data-appearance'],
 	});
+	// "Build your map" board: load the app, or the map named by `?map=` when the
+	// reader came from "Build on this map". Only map links on our hosts are taken.
+	const MAP_HOSTS = ['map.blnkfinance.com', 'map.blnkfinance.xyz'];
+	const startBoards = () =>
+		document.querySelectorAll<HTMLElement>('[data-blnk-map-board]').forEach((figure) => {
+			const frame = figure.querySelector<HTMLIFrameElement>('iframe[data-blnk-map]');
+			if (!frame || frame.getAttribute('src')) return;
+			let src = figure.dataset.src ?? '';
+			const wanted = new URLSearchParams(location.search).get('map');
+			if (wanted && figure.dataset.devMap) {
+				src = figure.dataset.devMap;
+			} else if (wanted && /^[A-Za-z0-9_-]+$/.test(wanted)) {
+				src = `https://map.blnkfinance.xyz/${wanted}`;
+			} else if (wanted) {
+				try {
+					const link = new URL(wanted);
+					const dev = figure.dataset.devOrigin;
+					const ok =
+						(link.protocol === 'https:' && MAP_HOSTS.includes(link.hostname)) ||
+						(dev != null && link.origin === new URL(dev).origin);
+					if (ok) src = link.toString();
+				} catch {
+					/* not a link: open the empty board */
+				}
+			}
+			frame.src = withTheme(src);
+		});
+
 	document.addEventListener('astro:page-load', () => {
+		startBoards();
 		watchLoads();
 		sendAll();
+	});
+
+	// Edit in place. The figure reloads in a frame named `blnk-map-edit`, which
+	// tells the canvas to turn its editing tools on. Done and Reset reload the
+	// link, which brings back the map as published.
+	const EDIT_NAME = 'blnk-map-edit';
+
+	// A fresh frame, so the name is set before the canvas boots and the map
+	// loads from its link again.
+	const reload = (figure: HTMLElement, editing: boolean) => {
+		const frame = figure.querySelector<HTMLIFrameElement>('iframe[data-blnk-map]');
+		const src = figure.dataset.src;
+		if (!frame || !src) return;
+		const next = frame.cloneNode(false) as HTMLIFrameElement;
+		delete next.dataset.blnkMapWatched;
+		next.removeAttribute('loading');
+		if (editing) next.name = EDIT_NAME;
+		else next.removeAttribute('name');
+		next.src = withTheme(src);
+		next.addEventListener('load', () => send(next));
+		frame.replaceWith(next);
+	};
+
+	const setEditing = (figure: HTMLElement, editing: boolean) => {
+		figure.classList.toggle('map-editing', editing);
+		const toggle = figure.querySelector<HTMLElement>('[data-blnk-map-edit]');
+		toggle?.setAttribute('aria-pressed', String(editing));
+		toggle?.setAttribute('aria-label', editing ? 'Done editing' : 'Edit map');
+		toggle?.setAttribute('data-tip', editing ? 'Done editing' : 'Edit map');
+		figure.querySelector<HTMLElement>('[data-blnk-map-reset]')!.hidden = !editing;
+		reload(figure, editing);
+	};
+
+	// Expand lifts the same frame into the top layer as a modal (Popover API), so
+	// it sits above the header and tutorial panels and an edit in progress is
+	// kept: the frame is not moved, so it does not reload.
+	const setExpanded = (figure: HTMLElement, expanded: boolean) => {
+		const canvas = figure.querySelector<HTMLElement>('.map-canvas');
+		if (!canvas) return;
+		try {
+			if (expanded) canvas.showPopover();
+			else if (canvas.matches(':popover-open')) canvas.hidePopover();
+		} catch {
+			/* no Popover API: the fixed-position styles still apply */
+		}
+		figure.classList.toggle('map-expanded', expanded);
+		document.documentElement.classList.toggle(
+			'map-expanded-open',
+			document.querySelector('[data-blnk-map-figure].map-expanded') != null,
+		);
+		const toggle = figure.querySelector<HTMLElement>('[data-blnk-map-expand]');
+		toggle?.setAttribute('aria-pressed', String(expanded));
+		toggle?.setAttribute('aria-label', expanded ? 'Close expanded map' : 'Expand map');
+		toggle?.setAttribute('data-tip', expanded ? 'Close' : 'Expand');
+	};
+
+	document.addEventListener('click', (event) => {
+		const target = event.target as Element | null;
+		const figure = target?.closest<HTMLElement>('[data-blnk-map-figure]');
+		if (!figure) return;
+		if (target?.closest('[data-blnk-map-edit]')) {
+			setEditing(figure, !figure.classList.contains('map-editing'));
+		} else if (target?.closest('[data-blnk-map-reset]')) {
+			reload(figure, true);
+		} else if (target?.closest('[data-blnk-map-expand]')) {
+			setExpanded(figure, !figure.classList.contains('map-expanded'));
+		} else if (target?.closest('[data-blnk-map-collapse]')) {
+			setExpanded(figure, false);
+		}
+	});
+
+	document.addEventListener('keydown', (event) => {
+		if (event.key !== 'Escape') return;
+		document
+			.querySelectorAll<HTMLElement>('[data-blnk-map-figure].map-expanded')
+			.forEach((figure) => setExpanded(figure, false));
+	});
+
+	document.addEventListener('astro:before-swap', () => {
+		document.documentElement.classList.remove('map-expanded-open');
 	});
 </script>
