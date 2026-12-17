@@ -1,4 +1,5 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { absoluteImageUrls } from './markdown-images';
 import { enterpriseNotice, isDropdown, itemPath, navigation, pageHref, pagePaths, tabGroups, type NavGroup, type NavItem } from '../ui/navigation';
 
 export const siteName = 'Blnk';
@@ -120,16 +121,14 @@ export function markdownPath(href: string): string {
 	return href === '/' ? '/index.md' : `${href}.md`;
 }
 
-/**
- * Pages write images as `img/...`, a path from `src/content`. The build publishes those files at
- * `/img/...` (see `contentImages` in astro.config.ts), so the Markdown copy points there by absolute
- * URL. A relative path would 404 for anyone reading the Markdown away from the site.
- */
-export function absoluteImageUrls(markdown: string, site: string | URL = import.meta.env.SITE): string {
-	const base = new URL('/', site);
-	return markdown
-		.replace(/(!\[[^\]]*\]\()img\//g, `$1${new URL('img/', base).href}`)
-		.replace(/(<img\b[^>]*?\ssrc=["'])img\//g, `$1${new URL('img/', base).href}`);
+/** The configured site, or undefined where `import.meta.env` does not exist (plain Node). */
+function configuredSite(): URL | undefined {
+	try {
+		const site = import.meta.env.SITE;
+		return site ? new URL(site) : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 export function pageMarkdown(
@@ -139,7 +138,7 @@ export function pageMarkdown(
 	notice?: string,
 ): string {
 	const markdown = [`# ${title}`, description.trim(), notice?.trim() ?? '', body?.trim() ?? ''].filter(Boolean).join('\n\n');
-	return absoluteImageUrls(markdown);
+	return absoluteImageUrls(markdown, requireSite(configuredSite()));
 }
 
 export type IndexablePage = {

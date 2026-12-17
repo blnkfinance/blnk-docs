@@ -135,20 +135,50 @@ function face(weight: number, style: 'normal' | 'italic', file: string) {
 const contentImageDir = join(root, 'src', 'content', 'img');
 const imageFile = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i;
 
+async function builtMarkdown(dir: string, into: string[] = []): Promise<string[]> {
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		const full = join(dir, entry.name);
+		if (entry.isDirectory()) {
+			if (entry.name !== '_astro' && entry.name !== 'pagefind' && entry.name !== 'img') await builtMarkdown(full, into);
+		} else if (entry.name.endsWith('.md') || entry.name === 'llms-full.txt') {
+			into.push(full);
+		}
+	}
+	return into;
+}
+
+/** Fail the build when a Markdown copy links an image under `/img` that was not published. */
+async function checkImageLinks(client: string, imageRoot: string) {
+	const escaped = imageRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const link = new RegExp(`${escaped}([^)\\s"']+)`, 'g');
+	const missing = new Set<string>();
+	for (const file of await builtMarkdown(client)) {
+		const text = await readFile(file, 'utf8');
+		for (const [, path] of text.matchAll(link)) {
+			const exists = await access(join(client, 'img', decodeURIComponent(path))).then(() => true, () => false);
+			if (!exists) missing.add(`${relative(client, file)}: img/${path}`);
+		}
+	}
+	if (missing.size > 0) {
+		throw new Error(`Markdown links images that do not exist in src/content/img:\n${[...missing].join('\n')}`);
+	}
+}
+
 /**
  * Publish `src/content/img` at `/img`, so the Markdown copies of pages can link each image by a
  * URL that does not change between builds. The HTML pages still use Astro's optimized assets.
  */
 function contentImages(): AstroIntegration {
+	let site: string | undefined;
 	return {
 		name: 'content-images',
 		hooks: {
 			'astro:server:setup': ({ server }) => {
 				server.middlewares.use('/img', async (req, res, next) => {
-					const name = decodeURIComponent((req.url ?? '').split('?')[0]);
-					const file = join(contentImageDir, name);
-					if (!imageFile.test(name) || relative(contentImageDir, file).startsWith('..')) return next();
 					try {
+						const name = decodeURIComponent((req.url ?? '').split('?')[0]);
+						const file = join(contentImageDir, name);
+						if (!imageFile.test(name) || relative(contentImageDir, file).startsWith('..')) return next();
 						const body = await readFile(file);
 						const ext = name.split('.').pop()!.toLowerCase();
 						const type = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
@@ -159,8 +189,12 @@ function contentImages(): AstroIntegration {
 					}
 				});
 			},
+			'astro:config:done': ({ config }) => {
+				site = config.site;
+			},
 			'astro:build:done': async ({ dir }) => {
-				const output = join(fileURLToPath(dir), 'img');
+				const client = fileURLToPath(dir);
+				const output = join(client, 'img');
 				await cp(contentImageDir, output, {
 					recursive: true,
 					filter: async (source) => {
@@ -168,6 +202,7 @@ function contentImages(): AstroIntegration {
 						return (await readdir(source).then(() => true, () => false));
 					},
 				});
+				if (site) await checkImageLinks(client, new URL('/img/', site).href);
 			},
 		},
 	};
