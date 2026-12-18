@@ -1,0 +1,344 @@
+---
+title: "Cloud"
+sidebarTitle: "Cloud"
+description: "Use the Blnk CLI to create, list, configure and destroy Blnk Cloud deployments, and to list the instances in your workspace."
+metaDescription: "Use the Blnk CLI to create, list, configure and destroy Blnk Cloud deployments, and to list the instances in your workspace."
+icon: "cloud"
+---
+
+Use the `cloud` command to manage the Core deployments in your Blnk Cloud workspace from the terminal. These commands use your workspace API key and call `https://api.cloud.blnkfinance.com`. They do not need an instance, so you can run them right after `blnk connect --cloud`.
+
+| Command | Description |
+| :-- | :-- |
+| `deployments create` | Deploy a new managed Core instance |
+| `deployments list` | List the deployments in your workspace |
+| `deployments get` | Show one deployment |
+| `deployments config` | Show the settings you can change on a deployment |
+| `deployments edit` | Change settings on a deployment |
+| `deployments destroy` | Destroy a deployment and delete its ledger data |
+| `instances list` | List managed and on-prem instances |
+
+## Before you start
+
+Save your workspace API key from [Settings → API keys](https://cloud.blnkfinance.com/cloud/settings/api-keys). You only need to do this once:
+
+```bash Save the workspace key
+blnk connect --cloud
+```
+
+See [`blnk connect`](/cli/using-blnk-core#blnk-connect) for the full flow, from a new workspace to your first instance.
+
+## `deployments create`
+
+Deploy a ledger as a managed Core instance. A sandbox is ready in a few minutes. A production deployment takes longer.
+
+```bash blnk cloud deployments create
+blnk cloud deployments create [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Required | Description |
+| :-- | :-- | :-- | :-- |
+| `--name` | string | Yes | Display name for the deployment. |
+| `--type` | string | Yes | `sandbox` or `production`. |
+| `--region` | string | No | Production datacenter code, such as `nyc3`. |
+| `--dedicated` | boolean | No | Use dedicated production infrastructure. |
+| `--json` | boolean | No | Print the full JSON response. |
+| `-h, --help` | boolean | No | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Create a sandbox">
+```bash Create a sandbox wrap
+blnk cloud deployments create --name my-sandbox --type sandbox
+```
+
+```text 200 Success icon="check-circle"
+Deployment created:
+  deployment_id: deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc
+  instance_id: assigned when ready
+  name: my-sandbox
+  type: sandbox
+  status: PENDING
+  region: nyc3
+  tier: B1.Micro
+  created_at: 2026-12-17T16:52:47Z
+Cloud is setting it up. Run blnk cloud deployments get deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc in a minute or two: when the status is ACTIVE, it shows the instance_id to connect with.
+```
+
+Cloud sometimes assigns the `instance_id` straight away. When it does, the note under the result gives you the `blnk connect` command to run instead.
+</Step>
+<Step title="Wait for it to start">
+Run `deployments get` until the status is `ACTIVE` and the `instance_id` is filled in:
+
+```bash Check the deployment wrap
+blnk cloud deployments get deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc
+```
+</Step>
+<Step title="Connect to it">
+```bash Work in the new instance wrap
+blnk connect --cloud --instance-id instance_9a1b8683-bcca-489d-bde2-c7c80c1867c1
+```
+
+The CLI reuses the workspace key you saved, so it does not ask for it again.
+</Step>
+</Steps>
+
+## `deployments list`
+
+See the deployments in your workspace, with their status, deployment ID and instance ID. Destroyed deployments are hidden unless you pass `--all`. A **●** marks the instance the CLI is connected to.
+
+```bash blnk cloud deployments list
+blnk cloud deployments list [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--all` | boolean | Include destroyed deployments. |
+| `--json` | boolean | Print the full JSON response. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="List deployments">
+```bash List deployments wrap
+blnk cloud deployments list
+```
+
+```text 200 Success icon="check-circle" nowrap
+╭──────────────┬────────┬─────────────────────────────────────────────┬───────────────────────────────────────────────┬────────────┬────────┬──────────────────╮
+│ Name         │ Status │ Deployment ID                               │ Instance ID                                   │ Type       │ Region │ Created (UTC)    │
+│ my-sandbox ● │ ACTIVE │ deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc │ instance_9a1b8683-bcca-489d-bde2-c7c80c1867c1 │ sandbox    │ nyc3   │ 2026-12-17 16:52 │
+│ payments     │ ACTIVE │ deploy_23b331c9-f8a5-4592-8851-14e978f4882f │ instance_b389d4a6-d21f-4d6c-aa89-27f7c6f62a6a │ production │ nyc3   │ 2026-12-02 10:39 │
+╰──────────────┴────────┴─────────────────────────────────────────────┴───────────────────────────────────────────────┴────────────┴────────┴──────────────────╯
+2 deployments  ·  3 destroyed hidden, use --all  ·  ● connected
+```
+
+In a narrow terminal, the table hides the least important columns and says which ones.
+</Step>
+</Steps>
+
+## `deployments get`
+
+Show one deployment: its status, instance ID, region and URL. Pass the deployment ID (`deploy_…`), not the instance ID.
+
+```bash blnk cloud deployments get
+blnk cloud deployments get <deployment-id> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--json` | boolean | Print the full JSON response. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Get one deployment">
+```bash Get a deployment wrap
+blnk cloud deployments get deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc
+```
+
+<CodeGroup>
+```text 200 Success icon="check-circle"
+Deployment:
+  deployment_id: deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc
+  instance_id: instance_9a1b8683-bcca-489d-bde2-c7c80c1867c1
+  name: my-sandbox
+  type: sandbox
+  status: ACTIVE
+  region: nyc3
+  tier: B1.Micro
+  dedicated: false
+  url: https://my-sandbox.deployment.blnkfinance.com
+  created_at: 2026-12-17T16:52:47Z
+```
+```text Instance ID passed icon="close-circle" wrap
+✗ error: Deployment ID must start with deploy_. Run blnk cloud deployments list to find it.
+```
+</CodeGroup>
+</Step>
+</Steps>
+
+## `deployments config`
+
+See which settings you can change on a deployment, their type, and the ones you have already changed. Settings you have not changed use Cloud's defaults.
+
+```bash blnk cloud deployments config
+blnk cloud deployments config <deployment-id> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--json` | boolean | Print the full JSON response. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Show the settings">
+```bash Show deployment settings wrap
+blnk cloud deployments config deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc
+```
+
+```text 200 Success icon="check-circle" nowrap
+╭────────────────────────────────────────────────┬──────┬──────────────────────────╮
+│ Setting                                        │ Type │ Your value               │
+│ BLNK_RATE_LIMIT_BURST                          │ int  │ default                  │
+│ BLNK_RATE_LIMIT_RPS                            │ int  │ default                  │
+│ BLNK_TRANSACTION_MAX_WORKERS                   │ int  │ default                  │
+│ BLNK_WEBHOOK_HEADERS                           │ json │ default                  │
+│ BLNK_WEBHOOK_URL                               │ url  │ https://example.com/hook │
+╰────────────────────────────────────────────────┴──────┴──────────────────────────╯
+1 changed  ·  change one with blnk cloud deployments edit deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc --config '{"KEY":"value"}'
+```
+
+The real table lists every setting. Each one is explained on [Update deployment config](/reference/update-deployment-config).
+</Step>
+</Steps>
+
+## `deployments edit`
+
+Change settings on a deployment. Pass the settings as a JSON object, using the names from `deployments config`.
+
+<Warning>
+**Cloud restarts the instance after it applies the settings.** Requests sent during the restart can fail, so retry them.
+</Warning>
+
+```bash blnk cloud deployments edit
+blnk cloud deployments edit <deployment-id> --config <json> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Required | Description |
+| :-- | :-- | :-- | :-- |
+| `--config` | string | Yes | Settings to change, as a JSON object. |
+| `--json` | boolean | No | Print the full JSON response. |
+| `-h, --help` | boolean | No | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Change a setting">
+```bash Set a webhook URL wrap
+blnk cloud deployments edit deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc --config '{"BLNK_WEBHOOK_URL":"https://example.com/hook"}'
+```
+
+```text 200 Success icon="check-circle"
+Deployment config updated:
+  message: Configuration applied; your instance is restarting with the new settings
+```
+</Step>
+</Steps>
+
+## `deployments destroy`
+
+Destroy a managed deployment. Cloud tears down the instance and deletes its ledger data.
+
+<Warning>
+**This can't be undone.** Every ledger, balance and transaction on the instance is deleted. Self-hosted (on-prem) instances can't be destroyed here: stop their query agent or remove them in the dashboard.
+</Warning>
+
+```bash blnk cloud deployments destroy
+blnk cloud deployments destroy <deployment-id> [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--confirm` | string | The deployment's name, to skip the prompt. |
+| `--json` | boolean | Print the full JSON response. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="Destroy a deployment">
+The CLI shows the deployment and asks you to type its name to confirm.
+
+```bash Destroy a deployment wrap
+blnk cloud deployments destroy deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc
+```
+
+In a script or a coding agent, there is no prompt. Pass the name with `--confirm` instead:
+
+```bash Destroy without a prompt wrap
+blnk cloud deployments destroy deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc --confirm my-sandbox
+```
+
+<CodeGroup>
+```text 200 Success icon="check-circle"
+Deployment destroy started:
+  deployment_id: deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc
+  name: my-sandbox
+  status: DESTROYING
+Check progress with blnk cloud deployments get deploy_073f7ffe-9dfd-42ce-aa50-d1dca1788adc.
+```
+```text Wrong name icon="close-circle" wrap
+✗ error: The name didn't match, so nothing was destroyed.
+```
+```text No prompt and no --confirm icon="close-circle" wrap
+✗ error: Destroying a deployment can't be undone. Pass --confirm "my-sandbox" to destroy it without a prompt.
+```
+```text Already destroyed icon="close-circle" wrap
+✗ error: Deployment "my-sandbox" is already DESTROYED.
+```
+</CodeGroup>
+
+If the CLI is connected to the instance you destroyed, it says so. Run `blnk connect` to choose another one.
+</Step>
+</Steps>
+
+## `instances list`
+
+List every Core connected to your workspace: managed deployments and self-hosted (on-prem) Cores. Use an instance ID from this list with `blnk connect --cloud --instance-id`. Secrets such as agent keys are never printed, including with `--json`.
+
+```bash blnk cloud instances list
+blnk cloud instances list [options]
+```
+
+<SectionLabel icon="settings-2">Options</SectionLabel>
+
+| Option | Type | Description |
+| :-- | :-- | :-- |
+| `--json` | boolean | Print the instances as JSON, without secrets. |
+| `-h, --help` | boolean | Show help for this command. |
+
+<SectionLabel icon="list-ordered">Usage</SectionLabel>
+
+<Steps>
+<Step title="List instances">
+```bash List instances wrap
+blnk cloud instances list
+```
+
+```text 200 Success icon="check-circle" nowrap
+╭──────────────┬───────────────────────────────────────────────┬─────────┬───────────┬──────────────────╮
+│ Name         │ Instance ID                                   │ Hosting │ Status    │ Created (UTC)    │
+│ my-sandbox ● │ instance_9a1b8683-bcca-489d-bde2-c7c80c1867c1 │ managed │ connected │ 2026-12-17 16:52 │
+│ payments     │ instance_b389d4a6-d21f-4d6c-aa89-27f7c6f62a6a │ managed │ connected │ 2026-12-02 10:39 │
+│ on-prem-core │ instance_04bc192a-524d-4a9c-8eac-74cf128fdc88 │ on-prem │ connected │ 2026-11-02 12:10 │
+╰──────────────┴───────────────────────────────────────────────┴─────────┴───────────┴──────────────────╯
+3 instances  ·  ● connected
+```
+</Step>
+</Steps>
+
+<RelatedTopics
+  items={[
+    { title: "Using Blnk Core", href: "/cli/using-blnk-core" },
+    { title: "Blnk Cloud", href: "/deploy/blnk-cloud" },
+    { title: "Enterprise API", href: "/reference/enterprise" },
+  ]}
+/>
