@@ -184,8 +184,8 @@ const redirectDestination = z
 	);
 
 const docsSchema = z.strictObject({
-	/** Omit the key, or set `default`, for the ordinary site. `christmas` paints the frost. */
-	theme: z.enum(['default', 'christmas']).optional(),
+	/** Omit the key, or set `default`, for the ordinary site. `christmas` paints the frost. `snowflake` shows falling snow. */
+	theme: z.enum(['default', 'christmas', 'snowflake']).optional(),
 	labels: z.strictObject({
 		license: z.string().min(1),
 	}),
@@ -432,6 +432,11 @@ const parsed = docsSchema.parse(docs);
 
 export const labels: DocsLabels = parsed.labels;
 export const theme: DocsTheme | undefined = parsed.theme;
+/** Seasonal themes that set `html[data-season]`. */
+export const season: 'christmas' | 'snowflake' | undefined =
+	theme === 'christmas' || theme === 'snowflake' ? theme : undefined;
+/** Falling snow is shared by the christmas and snowflake themes. */
+export const snow = season != null;
 
 /** `license` is Enterprise only. */
 export function enterpriseNotice(value: false | 'license' | undefined): string | undefined {
