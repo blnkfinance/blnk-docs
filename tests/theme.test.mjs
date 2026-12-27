@@ -14,9 +14,10 @@ const snowflakesScript = ts.transpileModule(snowflakesSource, {
 }).outputText;
 
 test('docs.json accepts snowflake and keeps christmas as a theme option', () => {
-	assert.equal(docs.theme, 'snowflake');
+	assert.ok(docs.theme == null || ['default', 'christmas', 'snowflake'].includes(docs.theme));
 	assert.match(navigation, /theme: z\.enum\(\['default', 'christmas', 'snowflake'\]\)/);
 	assert.match(navigation, /theme === 'christmas' \|\| theme === 'snowflake'/);
+	assert.match(navigation, /export const snow = theme === 'snowflake'/);
 });
 
 test('the layout sets data-season from the docs theme and mounts the shared snow overlay', () => {
@@ -91,14 +92,18 @@ function setup(t, { season = 'snowflake', appearance = 'light', reduceMotion = f
 	return { window, document: window.document, frames, draws, canvas: window.document.querySelector('canvas.snowflakes') };
 }
 
-test('snowflake and christmas both start the falling snow overlay', (t) => {
-	for (const season of ['snowflake', 'christmas']) {
-		const { frames, draws, canvas } = setup(t, { season });
-		assert.equal(canvas.hidden, false);
-		assert.ok(frames.length > 0, `${season} should schedule animation frames`);
-		frames[0](0);
-		assert.ok(draws.length > 0, `${season} should draw snowflakes`);
-	}
+test('snowflake starts the falling snow overlay', (t) => {
+	const { frames, draws, canvas } = setup(t, { season: 'snowflake' });
+	assert.equal(canvas.hidden, false);
+	assert.ok(frames.length > 0, 'snowflake should schedule animation frames');
+	frames[0](0);
+	assert.ok(draws.length > 0, 'snowflake should draw snowflakes');
+});
+
+test('christmas does not start the snow overlay', (t) => {
+	const { canvas, frames } = setup(t, { season: 'christmas' });
+	assert.equal(canvas.hidden, true);
+	assert.equal(frames.length, 0);
 });
 
 test('reduced motion hides the snow overlay', (t) => {

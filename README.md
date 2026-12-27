@@ -24,7 +24,7 @@ Contributions are welcome. [Open an issue](https://github.com/blnkfinance/blnk-d
 
 We welcome design fixes and content updates. Pages live in `src/content`. The layout lives in `src/ui`.
 
-The docs theme is `theme` in `src/content/docs.json`. `christmas` frosts code blocks and shows falling snow. `snowflake` shows only the falling snow, on the ordinary site.
+The docs theme is `theme` in `src/content/docs.json`. `christmas` frosts code blocks. `snowflake` shows falling snow on the ordinary site.
 
 `default`, or leaving the field out, keeps the ordinary site, and any other value fails the build.
 

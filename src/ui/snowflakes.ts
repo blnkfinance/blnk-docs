@@ -31,8 +31,7 @@ const FLAKE_COUNT = 42;
 const running = new WeakMap<HTMLCanvasElement, SnowState>();
 
 function seasonOn() {
-	const season = document.documentElement.dataset.season;
-	return season === 'christmas' || season === 'snowflake';
+	return document.documentElement.dataset.season === 'snowflake';
 }
 
 function reducedMotion() {
@@ -41,8 +40,8 @@ function reducedMotion() {
 
 function flakePaint() {
 	return document.documentElement.dataset.appearance === 'dark'
-		? { fill: 'rgba(255, 255, 255, 0.82)', shadow: 'rgba(255, 255, 255, 0.18)' }
-		: { fill: 'rgba(255, 255, 255, 0.92)', shadow: 'rgba(96, 124, 156, 0.38)' };
+		? 'rgba(255, 255, 255, 0.82)'
+		: 'rgba(100, 130, 165, 0.55)';
 }
 
 function makeFlake(width: number, height: number, scatter: boolean): Flake {
@@ -71,24 +70,22 @@ function resize(state: SnowState) {
 	state.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
-function drawFlake(ctx: CanvasRenderingContext2D, flake: Flake, paint: { fill: string; shadow: string }) {
+function drawFlake(ctx: CanvasRenderingContext2D, flake: Flake, paint: string) {
 	ctx.save();
 	ctx.translate(flake.x, flake.y);
 	ctx.rotate(flake.rot);
 	ctx.globalAlpha = flake.alpha;
-	ctx.strokeStyle = paint.fill;
-	ctx.fillStyle = paint.fill;
-	ctx.shadowColor = paint.shadow;
-	ctx.shadowBlur = 2;
+	ctx.strokeStyle = paint;
+	ctx.fillStyle = paint;
 	ctx.lineWidth = Math.max(0.6, flake.r * 0.28);
 	ctx.lineCap = 'round';
+	ctx.beginPath();
 	for (let arm = 0; arm < 6; arm += 1) {
 		ctx.rotate(Math.PI / 3);
-		ctx.beginPath();
 		ctx.moveTo(0, 0);
 		ctx.lineTo(0, -flake.r);
-		ctx.stroke();
 	}
+	ctx.stroke();
 	ctx.beginPath();
 	ctx.arc(0, 0, Math.max(0.45, flake.r * 0.22), 0, Math.PI * 2);
 	ctx.fill();
@@ -105,7 +102,7 @@ function tick(state: SnowState) {
 		flake.y += flake.speed;
 		flake.x += Math.sin(flake.phase) * flake.drift;
 		if (flake.y - flake.r > height) {
-			Object.assign(flake, makeFlake(width, height, false), { x: Math.random() * width });
+			Object.assign(flake, makeFlake(width, height, false));
 		}
 		if (flake.x < -8) flake.x = width + 8;
 		if (flake.x > width + 8) flake.x = -8;

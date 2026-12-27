@@ -435,8 +435,8 @@ export const theme: DocsTheme | undefined = parsed.theme;
 /** Seasonal themes that set `html[data-season]`. */
 export const season: 'christmas' | 'snowflake' | undefined =
 	theme === 'christmas' || theme === 'snowflake' ? theme : undefined;
-/** Falling snow is shared by the christmas and snowflake themes. */
-export const snow = season != null;
+/** Falling snow renders only for the snowflake theme. */
+export const snow = theme === 'snowflake';
 
 /** `license` is Enterprise only. */
 export function enterpriseNotice(value: false | 'license' | undefined): string | undefined {
