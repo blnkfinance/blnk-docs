@@ -10,6 +10,7 @@ type Flake = {
 	x: number;
 	y: number;
 	r: number;
+	depth: number;
 	speed: number;
 	drift: number;
 	phase: number;
@@ -27,7 +28,9 @@ type SnowState = {
 	height: number;
 };
 
-const FLAKE_COUNT = 42;
+const FLAKE_COUNT = 26;
+const MIN_RADIUS = 4;
+const MAX_RADIUS = 10;
 const running = new WeakMap<HTMLCanvasElement, SnowState>();
 
 function seasonOn() {
@@ -40,22 +43,24 @@ function reducedMotion() {
 
 function flakePaint() {
 	return document.documentElement.dataset.appearance === 'dark'
-		? 'rgba(255, 255, 255, 0.82)'
-		: 'rgba(100, 130, 165, 0.55)';
+		? 'rgba(236, 246, 255, 0.92)'
+		: 'rgba(78, 112, 150, 0.78)';
 }
 
 function makeFlake(width: number, height: number, scatter: boolean): Flake {
-	const r = 1.1 + Math.random() * 1.8;
+	const depth = Math.random();
+	const r = MIN_RADIUS + depth * (MAX_RADIUS - MIN_RADIUS);
 	return {
 		x: Math.random() * width,
 		y: scatter ? Math.random() * height : -r * 2,
 		r,
-		speed: 0.28 + Math.random() * 0.42,
-		drift: 0.18 + Math.random() * 0.32,
+		depth,
+		speed: 0.16 + depth * 0.34 + Math.random() * 0.06,
+		drift: 0.1 + depth * 0.16 + Math.random() * 0.06,
 		phase: Math.random() * Math.PI * 2,
-		spin: (Math.random() - 0.5) * 0.02,
+		spin: (Math.random() - 0.5) * (0.01 + depth * 0.012),
 		rot: Math.random() * Math.PI,
-		alpha: 0.35 + Math.random() * 0.4,
+		alpha: 0.28 + depth * 0.42,
 	};
 }
 
@@ -71,24 +76,50 @@ function resize(state: SnowState) {
 }
 
 function drawFlake(ctx: CanvasRenderingContext2D, flake: Flake, paint: string) {
+	const r = flake.r;
+	const barbPairs = r >= 7 ? 3 : 2;
+	const hub = r * 0.18;
 	ctx.save();
 	ctx.translate(flake.x, flake.y);
 	ctx.rotate(flake.rot);
 	ctx.globalAlpha = flake.alpha;
 	ctx.strokeStyle = paint;
-	ctx.fillStyle = paint;
-	ctx.lineWidth = Math.max(0.6, flake.r * 0.28);
+	ctx.lineWidth = Math.max(0.8, r * 0.11);
 	ctx.lineCap = 'round';
+	ctx.lineJoin = 'round';
+	ctx.shadowBlur = 0;
 	ctx.beginPath();
-	for (let arm = 0; arm < 6; arm += 1) {
-		ctx.rotate(Math.PI / 3);
-		ctx.moveTo(0, 0);
-		ctx.lineTo(0, -flake.r);
+
+	for (let i = 0; i < 6; i += 1) {
+		const angle = (Math.PI / 3) * i - Math.PI / 2;
+		const x = Math.cos(angle) * hub;
+		const y = Math.sin(angle) * hub;
+		if (i === 0) ctx.moveTo(x, y);
+		else ctx.lineTo(x, y);
 	}
+	ctx.closePath();
+
+	for (let arm = 0; arm < 6; arm += 1) {
+		const angle = (Math.PI / 3) * arm - Math.PI / 2;
+		const dx = Math.cos(angle);
+		const dy = Math.sin(angle);
+		ctx.moveTo(0, 0);
+		ctx.lineTo(dx * r, dy * r);
+
+		for (let pair = 0; pair < barbPairs; pair += 1) {
+			const along = r * (0.36 + pair * 0.2);
+			const branch = r * (0.3 - pair * 0.05);
+			const px = dx * along;
+			const py = dy * along;
+			for (const side of [-1, 1]) {
+				const barb = angle + side * (Math.PI / 3);
+				ctx.moveTo(px, py);
+				ctx.lineTo(px + Math.cos(barb) * branch, py + Math.sin(barb) * branch);
+			}
+		}
+	}
+
 	ctx.stroke();
-	ctx.beginPath();
-	ctx.arc(0, 0, Math.max(0.45, flake.r * 0.22), 0, Math.PI * 2);
-	ctx.fill();
 	ctx.restore();
 }
 
@@ -97,15 +128,16 @@ function tick(state: SnowState) {
 	const paint = flakePaint();
 	ctx.clearRect(0, 0, width, height);
 	for (const flake of flakes) {
-		flake.phase += 0.012;
+		flake.phase += 0.01 + flake.depth * 0.006;
 		flake.rot += flake.spin;
 		flake.y += flake.speed;
 		flake.x += Math.sin(flake.phase) * flake.drift;
 		if (flake.y - flake.r > height) {
 			Object.assign(flake, makeFlake(width, height, false));
 		}
-		if (flake.x < -8) flake.x = width + 8;
-		if (flake.x > width + 8) flake.x = -8;
+		const margin = flake.r * 2;
+		if (flake.x < -margin) flake.x = width + margin;
+		if (flake.x > width + margin) flake.x = -margin;
 		drawFlake(ctx, flake, paint);
 	}
 	state.frame = window.requestAnimationFrame(() => tick(state));
