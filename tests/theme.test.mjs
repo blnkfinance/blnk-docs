@@ -14,7 +14,7 @@ const snowflakesScript = ts.transpileModule(snowflakesSource, {
 }).outputText;
 
 test('docs.json accepts snowflake and keeps christmas as a theme option', () => {
-	assert.ok(['default', 'christmas', 'snowflake'].includes(docs.theme));
+	assert.equal(docs.theme, 'snowflake');
 	assert.match(navigation, /theme: z\.enum\(\['default', 'christmas', 'snowflake'\]\)/);
 	assert.match(navigation, /theme === 'christmas' \|\| theme === 'snowflake'/);
 });
