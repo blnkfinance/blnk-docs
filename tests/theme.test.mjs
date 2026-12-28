@@ -202,11 +202,11 @@ test('snowflake paint stays legible in light and dark appearance', (t) => {
 test('snowflake radii span nearer and farther crystals', (t) => {
 	const { strokes } = setup(t, { season: 'snowflake' });
 	const radii = strokes.map(flakeRadius);
-	assert.ok(radii.every((radius) => radius >= 4 && radius <= 10.05), 'flake radii should stay between 4px and 10px');
-	assert.ok(Math.min(...radii) < 6, 'some flakes should sit farther away');
-	assert.ok(Math.max(...radii) > 8, 'some flakes should sit closer');
+	assert.ok(radii.every((radius) => radius >= 2 && radius <= 5.05), 'flake radii should stay between 2px and 5px');
+	assert.ok(Math.min(...radii) < 3, 'some flakes should sit farther away');
+	assert.ok(Math.max(...radii) > 4, 'some flakes should sit closer');
 	const alphas = strokes.map((stroke) => stroke.globalAlpha);
 	assert.ok(Math.min(...alphas) < Math.max(...alphas), 'nearer flakes should read crisper than farther flakes');
-	assert.match(snowflakesSource, /MIN_RADIUS = 4/);
-	assert.match(snowflakesSource, /MAX_RADIUS = 10/);
+	assert.match(snowflakesSource, /MIN_RADIUS = 2/);
+	assert.match(snowflakesSource, /MAX_RADIUS = 5/);
 });
