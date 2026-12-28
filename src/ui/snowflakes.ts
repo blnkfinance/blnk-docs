@@ -29,8 +29,8 @@ type SnowState = {
 };
 
 const FLAKE_COUNT = 26;
-const MIN_RADIUS = 4;
-const MAX_RADIUS = 10;
+const MIN_RADIUS = 2;
+const MAX_RADIUS = 5;
 const running = new WeakMap<HTMLCanvasElement, SnowState>();
 
 function seasonOn() {
@@ -77,14 +77,14 @@ function resize(state: SnowState) {
 
 function drawFlake(ctx: CanvasRenderingContext2D, flake: Flake, paint: string) {
 	const r = flake.r;
-	const barbPairs = r >= 7 ? 3 : 2;
+	const barbPairs = r >= 3.5 ? 2 : 1;
 	const hub = r * 0.18;
 	ctx.save();
 	ctx.translate(flake.x, flake.y);
 	ctx.rotate(flake.rot);
 	ctx.globalAlpha = flake.alpha;
 	ctx.strokeStyle = paint;
-	ctx.lineWidth = Math.max(0.8, r * 0.11);
+	ctx.lineWidth = Math.max(0.55, r * 0.14);
 	ctx.lineCap = 'round';
 	ctx.lineJoin = 'round';
 	ctx.shadowBlur = 0;
@@ -107,8 +107,8 @@ function drawFlake(ctx: CanvasRenderingContext2D, flake: Flake, paint: string) {
 		ctx.lineTo(dx * r, dy * r);
 
 		for (let pair = 0; pair < barbPairs; pair += 1) {
-			const along = r * (0.36 + pair * 0.2);
-			const branch = r * (0.3 - pair * 0.05);
+			const along = r * (barbPairs === 1 ? 0.52 : 0.38 + pair * 0.32);
+			const branch = r * (barbPairs === 1 ? 0.26 : 0.2 - pair * 0.03);
 			const px = dx * along;
 			const py = dy * along;
 			for (const side of [-1, 1]) {
