@@ -1,268 +1,329 @@
 ---
 title: "Benchmarks"
 sidebarTitle: "Benchmarks"
-description: "Measured accepted throughput, applied throughput, and reliability for Blnk Core under balance contention."
-metaDescription: "Measured accepted and applied throughput for Blnk Core, with and without balance contention."
+icon: "chart-line"
+description: "Measured direct, queued, split, and bulk throughput, latency, and correctness for Blnk Core on default settings."
+"og:title": "Benchmarks • Blnk Developer Documentation"
+"og:description": "Measured direct, queued, split, and bulk throughput, latency, and correctness for Blnk Core on default settings."
 ---
 
-Blnk is designed to process transactions reliably, even when many of them compete for the same balance. Under heavy contention, transactions can be [queued and applied](/transactions/transaction-lifecycle) asynchronously, allowing the ledger to remain reliable while balances converge to their correct state.
+Blnk is built to move real money accurately, even when many transactions compete for the same balance. This page shows measured throughput, latency, and correctness for Blnk Core on a real multi-machine cloud setup using Blnk's **out-of-the-box default configuration**.
 
-This page measures both: normal conditions, where traffic is spread across many balances, and contention, where traffic concentrates on one.
+Every number below was measured over the HTTP API against a real PostgreSQL 16 database and Valkey 8 instance across a private network, with **Typesense / search indexing turned off** (posting only).
 
-These are not peak throughput figures. They show what happens to throughput and processing time as traffic moves from many balances onto one.
+---
 
-<Note>
-This benchmark uses the [load testing suite](/operating/load-testing) in the Blnk repository, run unmodified. The commands are below, so you can reproduce them against your own deployment.
-</Note>
+## Reading these numbers (quick guide)
+
+If you are new to ledger benchmarking, here is what each term on this page means:
+
+- **Accepted vs. applied.** When you send a queued transaction (`skip_queue: false`), the API records it in the queue and returns `201 Created` right away — that is **accepted** throughput. Background workers then lock the balances, update them, and write the final `APPLIED` row to PostgreSQL — that is **applied** throughput. For a real ledger, **applied** throughput is the honest number.
+- **Direct, queued, and bulk.**
+  - **Direct (`skip_queue: true`)**: the API applies the posting to PostgreSQL before returning. Lowest end-to-end latency for a single posting, great when you need the updated balance immediately.
+  - **Queued (`skip_queue: false`)**: the API accepts the posting fast and workers coalesce many postings into fewer database writes. Best for absorbing traffic spikes and high-volume hot wallets.
+  - **Bulk (`/transactions/bulk`)**: sends 20 or 100 postings in one atomic request, paying network round trips once per batch instead of once per posting. Highest applied throughput on a single hot balance.
+- **p50 and p99 latency.** **p50** (median) is what a typical request takes. **p99** means 99% of requests finished faster than this number and the slowest 1% took longer. Tail latency (p99) is where lock contention shows up first.
+- **Drain time.** For queued tests, traffic runs for 20 seconds and then stops. **Drain time** is how many seconds workers need after the last request to finish applying every queued transaction. **Applied/s (incl. drain)** divides total applied transactions by the full time from start of load until the queue is empty.
+- **Hot balance.** A single balance touched by many concurrent transactions — for example a settlement account, fee collector, payout wallet, or `@world`. Because two postings cannot safely mutate the same balance at the same time, they have to take turns on that balance's lock.
+
+---
 
 ## Setup
 
-We ran these tests on a dedicated VPS running Blnk Core `0.15.4`. 
+- **Date measured:** December 30, 2026
+- **Blnk Core:** `main` commit `f3172a4`
+- **Region & network:** DigitalOcean `lon1`, all machines in the same private VPC
+- **Search indexing:** Disabled (no Typesense configured — posting only)
+- **Rounds:** 2 full rounds, with a fresh database, flushed Valkey, and 2,000 pre-funded balances before each round. Every table reports the 2-round average.
 
-The server and worker shared one 4 vCPU host; PostgreSQL 16 and Valkey 8 were managed; and k6 ran from a separate 4 vCPU machine.
+The Blnk API server and workers shared one 4 vCPU droplet; PostgreSQL 16 and Valkey 8 were managed; and the load generator ran on its own 4 vCPU droplet.
 
-| Resource | Specification | Cost |
+| Resource | Specification | List price |
 | :-- | :-- | :-- |
-| Blnk Core | `v0.15.4`, 4 vCPU, 8 GB | \$48/mo |
-| PostgreSQL | `v16`, 4 vCPU, 8 GB, managed | \$122.10/mo |
-| Valkey | `v8`, 2 vCPU, 4 GB, managed | \$60/mo |
-| Load generator (k6) | Separate 4 vCPU, 8 GB host | |
+| Blnk Core (API + workers) | `main` (`f3172a4`), 4 vCPU, 8 GB (`s-4vcpu-8gb`) | $48/mo |
+| PostgreSQL | `v16`, 4 vCPU, 8 GB, managed (`db-s-4vcpu-8gb`) | $122.10/mo |
+| Valkey | `v8`, 2 vCPU, 4 GB, managed (`db-s-2vcpu-4gb`) | $60/mo |
+| Load generator (`tests/bench`) | Separate 4 vCPU, 8 GB droplet (`s-4vcpu-8gb`) | — |
 
-On DigitalOcean, this ledger stack is **\$230.10/mo** at list prices. That figure does not include the load generator.
+On DigitalOcean, this ledger stack is **$230.10/mo** at list prices (excluding the load generator).
 
-This is the Blnk Core configuration used. Every shape on this page ran against it.
+### Configuration (defaults only)
+
+Only the database URI, Redis/Valkey URI, server port, and `BLNK_ALLOW_INSECURE` (for plain HTTP inside the private VPC) were set. No batch size, worker count, queue count, or lock settings were overridden.
 
 <CodeGroup>
 ```bash blnk.env wrap
-BLNK_DATA_SOURCE_DNS=postgres://postgres:password@postgres:5432/blnk?sslmode=require
-BLNK_REDIS_DNS=rediss://default:password@valkey:25061/0
-BLNK_REDIS_SKIP_TLS_VERIFY=false
+BLNK_DATA_SOURCE_DNS=postgres://<user>:<password>@<postgres-host>:25060/blnk?sslmode=require
+BLNK_REDIS_DNS=rediss://default:<password>@<valkey-host>:25061/0
 BLNK_SERVER_PORT=5001
-BLNK_ENABLE_OBSERVABILITY=false
-BLNK_TRANSACTION_ENABLE_COALESCING=true
-BLNK_TRANSACTION_BATCH_SIZE=1
-BLNK_TRANSACTION_LOCK_WAIT_TIMEOUT=3s
-BLNK_QUEUE_NUMBER_OF_QUEUES=20
-BLNK_QUEUE_ENABLE_HOT_LANE=false
-BLNK_QUEUE_TRANSACTION_WORKER_CONCURRENCY=4
-BLNK_QUEUE_MONITORING_PORT=5004
+BLNK_ALLOW_INSECURE=true
 ```
 
-```json blnk.json wrap expandable
+```json blnk.json wrap
 {
-  "project_name": "Blnk",
-  "enable_observability": false,
   "data_source": {
-    "dns": "postgres://postgres:password@postgres:5432/blnk?sslmode=require"
+    "dns": "postgres://<user>:<password>@<postgres-host>:25060/blnk?sslmode=require"
   },
   "redis": {
-    "dns": "rediss://default:password@valkey:25061/0",
-    "skip_tls_verify": false
+    "dns": "rediss://default:<password>@<valkey-host>:25061/0"
   },
   "server": {
     "port": "5001"
-  },
-  "transaction": {
-    "enable_coalescing": true,
-    "batch_size": 1,
-    "lock_wait_timeout": 3
-  },
-  "queue": {
-    "number_of_queues": 20,
-    "enable_hot_lane": false,
-    "transaction_worker_concurrency": 4,
-    "monitoring_port": "5004"
   }
 }
 ```
 </CodeGroup>
 
-## What was measured
+Out of the box, Blnk defaults to:
+- **Coalescing:** enabled, `batch_size: 1000`
+- **Queues:** 20 queues
+- **Transaction workers:** 4 concurrent workers
+- **Search / Typesense:** disabled unless configured
 
-Four traffic shapes, from least to most contended. 
+---
 
-| Shape | Traffic | What it represents |
+## What each test does
+
+Each case runs a 3-second warmup followed by a 20-second measurement window using fixed client concurrency (`-c`), where each client sends a request, waits for the response, and immediately sends the next.
+
+| Test | Plain-English description | Real-world example |
 | :-- | :-- | :-- |
-| Baseline | Unique source, unique destination | Traffic spread across balances |
-| Hot source | One source, many destinations | A payout or funding account |
-| Hot destination | Many sources, one destination | A collections or settlement account |
-| Hot pair | The same two balances, repeatedly | A single busy corridor |
+| **Spread** (`spread`) | Random source balance to random destination balance across 2,000 balances | Peer-to-peer transfers across many user wallets |
+| **Hot destination** (`hot-in`) | Random source, always the same hot destination balance | Collections, merchant settlement, or fee account |
+| **Hot source** (`hot-out`) | Always the same hot source balance, random destination | Payouts, disbursements, or treasury funding |
+| **World to hot** (`world-hot`) | `@world` to the hot balance | External deposits landing in one omnibus account |
+| **4-leg split** (`split4`) | One source split across 4 destination balances in one request | Marketplace order splitting funds to seller, platform fee, tax, and courier |
+| **Atomic bulk** (`bulk20`, `bulk100`) | 20 or 100 transactions between random balances in one atomic `/transactions/bulk` call | End-of-day settlement or payroll batch |
+| **Hot-balance bulk** (`bulkhot20`, `bulkhot100`) | 20 or 100 transactions in one atomic `skip_queue` bulk call, all debiting the same hot balance | High-volume payout or fee sweep from one wallet |
+| **Mixed contention** | 16 clients sending single `hot-out` postings while 1 client loops 100-item `bulk-hot` batches on the same balance | Live user withdrawals alongside background batch payouts |
 
-The load test posts every request with `inflight: true` and `skip_queue: false`, the suite defaults. The API queues the transaction and returns once it is recorded. A worker then processes it and leaves it [inflight](/transactions/inflight/create-inflight). As a result, each shape was measured three times:
+---
 
-- **Accepted throughput.** How fast the API takes requests while p95 stays under 300ms.
-- **Applied throughput.** How fast workers process those queued transactions onto balances.
-- **Reliability.** Of those accepted requests, how many were processed, and how many got dropped or lost.
+## Direct postings spread across balances
 
-<Note>
-**Throughput is reported in transactions per minute (TPM).** The load test takes its input rates per second, so a `RATE` of 200 offers 12,000 TPM.
-</Note>
+Requests use `skip_queue: true`. Every request is fully applied to PostgreSQL before the API returns `201`.
 
-## Accepted throughput
+| Clients (`-c`) | Applied / sec | Applied / min (TPM) | p50 | p95 | p99 | Errors |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| 1 | 56/s | 3,370 | 15.2 ms | 32.1 ms | 54.3 ms | 0 |
+| 4 | 291/s | 17,470 | 12.9 ms | 20.4 ms | 29.0 ms | 0 |
+| 8 | 487/s | 29,220 | 13.0 ms | 37.2 ms | 68.3 ms | 0 |
+| 16 | 634/s | 38,060 | 23.2 ms | 46.4 ms | 64.4 ms | 0 |
+| 32 | 843/s | 50,560 | 36.0 ms | 63.1 ms | 90.1 ms | 0 |
+| 64 | 920/s | 55,170 | 62.0 ms | 123.9 ms | 197.5 ms | 0 |
+| 128 | **1,044/s** | **62,650** | 115.3 ms | 203.2 ms | 265.4 ms | 0 |
 
-To measure how many transactions the API could accept, we increased the request rate in 30-second stages, resetting the ledger between each run.
+On a single 4 vCPU host, direct postings scale cleanly to **1,044 applied postings/sec** (62,650 TPM) with **p99 at 265 ms** and zero errors.
 
-This table shows the highest throughput where p95 latency stayed under 300ms.
+### Where the ~15 ms single-posting latency goes
 
-| Shape | Accepted TPM | Avg latency | p95 | Error rate |
-| :-- | :-- | :-- | :-- | :-- |
-| Baseline | 260,600 | 82ms | 277ms | 0% |
-| Hot source | 256,400 | 99ms | 298ms | 0% |
-| Hot destination | 264,300 | 59ms | 209ms | 0% |
-| Hot pair | 272,600 | 79ms | 253ms | 0% |
+On a local machine where PostgreSQL and Redis share localhost, a single direct posting takes ~2 ms. Across a cloud network, a single posting (`-c 1`) has a median of **15.2 ms** (and 13.4 ms in an isolated probe). Measuring the network and `pg_stat_statements` shows why:
 
-**Contention does not slow down acceptance.** The four numbers sit within 6 percent of each other, **around 260,000 TPM**, or roughly 4,300 requests per second. Accepting a transaction writes a queued record and returns. A worker then picks it up, processes it, and applies it to the balances.
+- **Load generator → Blnk API (HTTP):** 1.95 ms median RTT
+- **Blnk API → Managed PostgreSQL (`SELECT 1`):** 0.55 ms median RTT (0.69 ms avg)
+- **Blnk API → Managed Valkey (`PING` over TLS):** 0.94 ms median RTT (1.34 ms avg)
+- **SQL per direct posting:** 5 statements (reference checks, balance fetch, balance update, transaction insert) plus `BEGIN` and `COMMIT` = **7 PostgreSQL round trips**, with only **0.69 ms** spent executing SQL inside PostgreSQL.
 
-Every request in every step returned `201`, including the steps past the latency threshold. Nothing failed at any rate, in any shape.
+The rest of the 15 ms is network round trips, TLS Redis lock acquire/release, and PostgreSQL WAL fsync on commit. That is why concurrency, worker coalescing, and bulk batching multiply throughput so dramatically on real infrastructure.
 
-## Applied throughput
+---
 
-To measure how quickly workers processed queued transactions, we ran each workload for 30 seconds at its accepted ceiling, then measured how fast the backlog cleared.
+## Queued postings spread across balances
 
-| Shape | Accepted TPM | Applied TPM | Time to drain |
+Requests use `skip_queue: false`. The API accepts each transaction into the queue and returns `201`; the 4 default workers coalesce and apply them to PostgreSQL in the background.
+
+| Clients (`-c`) | Accepted / sec | API p50 / p99 | Applied / sec (incl. drain) | Applied / min (TPM) | Drain time | E2E apply p50 / p99 |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| 8 | 1,134/s | 5.9 / 25.6 ms | 459/s | 27,520 | 36.2 s | 34.1 / 50.2 s |
+| 32 | 2,555/s | 10.7 / 42.1 ms | 1,408/s | 84,500 | 22.6 s | 15.9 / 32.1 s |
+| 64 | 3,387/s | 17.2 / 49.1 ms | **1,449/s** | **86,910** | 34.1 s | 22.4 / 43.1 s |
+| 128 | **3,589/s** | 32.3 / 91.5 ms | 1,013/s | 60,790 | 63.4 s | 36.4 / 70.7 s |
+
+With default coalescing (`batch_size: 1000`), the API accepts up to **3,589 requests/sec** (215,360 TPM) with p99 under 92 ms, and the 4 workers sustain **1,449 applied postings/sec** (86,910 TPM) — clearing a 20-second burst of ~68,000 postings in 34 seconds.
+
+---
+
+## Hot-balance performance (direct vs. queued)
+
+When every transaction hits the same balance, direct postings must acquire and release that balance's lock one request at a time. Routing hot-balance traffic through the queue lets workers coalesce many postings to the same balance into a single database write.
+
+### Direct postings (`skip_queue: true`) on one hot balance
+
+| Shape | Clients (`-c`) | Applied / sec | Applied / min (TPM) | p50 | p95 | p99 | Errors |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| Hot destination (`hot-in`) | 8 | 83/s | 4,960 | 90.3 ms | 140.5 ms | 198.9 ms | 0 |
+| Hot destination (`hot-in`) | 32 | 90/s | 5,410 | 350.9 ms | 434.0 ms | 578.7 ms | 0 |
+| Hot source (`hot-out`) | 8 | 95/s | 5,670 | 80.9 ms | 115.3 ms | 139.0 ms | 0 |
+| Hot source (`hot-out`) | 32 | 91/s | 5,430 | 330.7 ms | 506.2 ms | 733.8 ms | 0 |
+| `@world` → hot (`world-hot`) | 8 | 90/s | 5,410 | 84.6 ms | 119.7 ms | 150.6 ms | 0 |
+| `@world` → hot (`world-hot`) | 32 | 88/s | 5,280 | 339.1 ms | 537.3 ms | 685.3 ms | 0 |
+
+### Queued postings (`skip_queue: false`) on one hot balance (`-c 32`)
+
+| Shape | Accepted / sec | API p50 / p99 | Applied / sec (incl. drain) | Applied / min (TPM) | Drain time | E2E apply p50 / p99 |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| Hot destination (`qhot-in`) | 2,570/s | 10.8 / 39.6 ms | **876/s** | **52,550** | 47.7 s | 26.1 / 56.1 s |
+| Hot source (`qhot-out`) | 2,079/s | 13.3 / 47.0 ms | **634/s** | **38,020** | 59.2 s | 34.0 / 65.2 s |
+| `@world` → hot (`qworld-hot`) | 2,594/s | 10.5 / 45.4 ms | **2,094/s** | **125,650** | 7.6 s | 4.8 / 7.6 s |
+
+**Takeaway:** On a single hot balance, direct postings cap around **90/s** because each posting holds the balance lock across network round trips. Switching the same hot balance to the queue lifts applied throughput by **7× to 23×** (634 to 2,094/s) with zero errors.
+
+---
+
+## Splits and bulk postings
+
+Multi-leg splits and `/transactions/bulk` amortize network round trips and lock acquisitions across many postings in a single database transaction.
+
+| Workload | Clients (`-c`) | Requests / sec | Applied legs / sec | Applied legs / min (TPM) | p50 | p95 | p99 | Errors |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| 4-leg split (`split4`) | 4 | 165/s | 660/s | 39,580 | 21.6 ms | 40.8 ms | 63.8 ms | 0 |
+| 4-leg split (`split4`) | 16 | 436/s | **1,742/s** | **104,530** | 35.4 ms | 56.2 ms | 72.5 ms | 0 |
+| Atomic bulk 20 (`bulk20`) | 1 | 14.2/s | 284/s | 17,010 | 65.5 ms | 106.7 ms | 140.2 ms | 0 |
+| Atomic bulk 20 (`bulk20`) | 8 | 75.7/s | **1,514/s** | **90,840** | 102.2 ms | 158.2 ms | 194.0 ms | 0 |
+| Atomic bulk 100 (`bulk100`) | 1 | 3.9/s | 385/s | 23,100 | 247.9 ms | 333.9 ms | 518.1 ms | 0 |
+| Atomic bulk 100 (`bulk100`) | 4 | 14.4/s | **1,440/s** | **86,400** | 262.0 ms | 367.4 ms | 499.2 ms | 0 |
+| Queued bulk 20 (`qbulk20`) | 4 | 37.8/s | **797/s** *(incl. 1.5 s drain)* | **47,840** | 101.9 ms | 142.4 ms | 183.6 ms | 0 |
+| Hot-balance bulk 20 (`bulkhot20`) | 1 | 16.5/s | 331/s | 19,860 | 56.2 ms | 94.4 ms | 179.9 ms | 0 |
+| Hot-balance bulk 20 (`bulkhot20`) | 4 | 44.5/s | 890/s | 53,400 | 86.1 ms | 129.2 ms | 154.3 ms | 0 |
+| Hot-balance bulk 20 (`bulkhot20`) | 8 | 48.1/s | **963/s** | **57,750** | 155.9 ms | 244.7 ms | 294.6 ms | 0 |
+| Hot-balance bulk 100 (`bulkhot100`) | 1 | 5.7/s | 565/s | 33,900 | 167.6 ms | 229.9 ms | 275.7 ms | 0 |
+| Hot-balance bulk 100 (`bulkhot100`) | 4 | 19.9/s | 1,993/s | 119,550 | 187.8 ms | 296.6 ms | 395.6 ms | 0 |
+| Hot-balance bulk 100 (`bulkhot100`) | 8 | 20.4/s | **2,033/s** | **121,950** | 377.3 ms | 488.5 ms | 592.9 ms | 0 |
+
+**Takeaway:** Batching turns a single hot balance from **~90 postings/sec** (single direct) into **2,033 postings/sec** (121,950 TPM, ~22× higher) with p99 under 600 ms and zero lock-timeout errors.
+
+---
+
+## Mixed contention (singles alongside hot batches)
+
+To test whether large batches starve live single-user traffic on the same hot balance, we ran 16 concurrent clients sending single `hot-out` postings alone, and then ran them again while a background client continuously submitted 100-item atomic `bulk-hot` batches debiting the same balance.
+
+| Phase | Single postings / sec | Singles p50 / p99 | Concurrent 100-item batches |
 | :-- | :-- | :-- | :-- |
-| Baseline | 260,600 | 9,600 | 12 min |
-| Hot destination | 264,300 | 3,500 | 37 min |
-| Hot pair | 272,600 | 3,380 | 41 min |
-| Hot source | 256,400 | 2,830 | 45 min |
+| Singles alone (`-c 16`) | 91.3/s | 168.6 / 272.4 ms | — |
+| Singles + 100-item hot batches | 77.3/s | 199.1 / 402.7 ms | 347 legs/s (p50 310.5 ms, p99 520.8 ms) |
 
-**Result:** The API can accept transactions much faster than workers can apply them. After a 30-second burst at the accepted ceiling, the queue took 12 minutes to clear without contention and 37 – 45 minutes when traffic concentrated on a hot balance.
+Single postings retained **85% of their solo throughput** and stayed around **403 ms p99** while 100-item batches applied an additional 347 legs/sec on the exact same balance, with zero errors.
 
-**Contention reduced applied throughput by roughly 3×**. Without contention, workers applied about 9,600 transactions per minute. When many transactions touched the same balance, that fell to between 2,830 and 3,500 TPM.
+---
 
-The reason for this gap is serialization. Transactions touching different balances can be applied in parallel. Transactions touching the same balance must wait on the same balance lock, so adding more workers provides less benefit. 
+## Correctness and reliability
 
-The type of contention made comparatively little difference. Hot source, hot destination, and hot pair workloads all **fell within the same 2,830 to 3,500 TPM range**. Hot source was the slowest, about 19% below hot destination.
+After every round, `tests/bench/check.sql` verifies ledger invariants directly in PostgreSQL across all transactions from that round.
 
-These applied rates are from the configuration above. You can raise them by tuning [coalescing](/guides/hot-balances#coalescing), [hot-lane routing](/guides/hot-balances#hot-lane-routing), and [worker concurrency](/guides/concurrency) where they apply.
-
-## Reliability under contention
-
-To verify that accepted transactions were eventually applied to a balance, we ran each workload for 30 seconds at its measured TPM ceiling, then allowed the worker queue to drain completely.
-
-The table compares the number of transactions accepted by the API with the number ultimately processed by the ledger. Any accepted transaction that was never applied would count as lost.
-
-| Shape | Accepted | Processed | Lost |
+| Check | Round 1 | Round 2 | Total / Result |
 | :-- | :-- | :-- | :-- |
-| Baseline | 123,593 | 123,593 | 0 |
-| Hot destination | 130,801 | 130,801 | 0 |
-| Hot pair | 138,602 | 138,602 | 0 |
-| Hot source | 129,086 | 129,086 | 0 |
+| Applied transactions (`APPLIED`) | 831,564 | 867,634 | **1,699,198** |
+| Queued parent rows (`QUEUED`) | 422,367 | 442,313 | **864,680** |
+| Non-2xx HTTP responses (all cases) | 0 | 0 | **0** |
+| Double-entry balance sum (`sum(balance)`) | 0 | 0 | **0** (exact) |
+| Balances mismatched vs. `APPLIED` sum | 0 | 0 | **0** |
+| Duplicate transaction references | 0 | 0 | **0** |
+| Queued transactions lost / unresolved | 0 | 0 | **0** |
+| Queued transactions applied twice | 0 | 0 | **0** |
+| Rejected transactions | 0 | 0 | **0** |
 
-Across more than 500,000 transactions, **every accepted transaction was eventually processed and applied**. No accepted work was dropped, and the queue returned to zero after every run.
+Across **1.70 million applied transactions** in two full rounds, every balance matched the sum of its applied transactions, double-entry netted to exactly zero, and zero transactions were lost, duplicated, or rejected.
 
-Contention may delay when a transaction reaches a balance, but it does not cause accepted transactions to be lost.
+---
 
-## Conclusion
+## When to use direct, queued, or bulk
 
-The practical capacity of a Blnk deployment depends heavily on traffic shape. These results are from a **single-server** setup: the API and workers shared one 4 vCPU host.
+| Pattern | Use it when | Typical throughput on this 4 vCPU stack |
+| :-- | :-- | :-- |
+| **Direct (`skip_queue: true`)** | Traffic is spread across many user balances and your caller needs the updated balance in the HTTP response | Up to **~1,044/s** spread (~90/s on a single hot balance) |
+| **Queued (`skip_queue: false`)** | You have bursty traffic or hot balances (settlement, fees, omnibus wallets) and can apply asynchronously | **~3,589/s** accepted; **634–2,094/s** applied depending on shape |
+| **Bulk (`/transactions/bulk`)** | You already have a batch of postings (payouts, payroll, fee sweeps, settlements), especially on a hot balance | **1,440–1,514/s** spread; up to **2,033/s** on a single hot balance |
 
-On this 4 vCPU production setup, at **\$230.10/mo**, Blnk sustained 9,600 applied transactions per minute when traffic was spread across balances. Sustained over 30 days, that is about **415 million transactions per month**.
-
-Under heavy contention, where many transactions compete for the same balance, the same setup can still reliably run 2,830 to 3,500 TPM, or about **122 million to 151 million transactions per month**.
-
-<Note>
-**Note:** Horizontal scaling and the right [ledger architecture](/ledgers/architecture) can increase accepted throughput, applied throughput, and monthly capacity across the board.
-</Note>
+---
 
 ## Reproducing these tests
 
-Run these from the repository root against your own deployment.
+The harness lives in the Blnk repository under `tests/bench`. You need Go, Python 3, `psql`, and a running Blnk server + worker (with Typesense unset so search indexing is off).
 
 <Steps>
 
-<Step title="Run a 30-second load test">
+<Step title="Start Blnk with default configuration">
 
-Run one workload for 30 seconds at the rate you want to test. Replace the URL with your Blnk server.
-
-```bash wrap
-k6 run \
-  --env URL=http://localhost:5001/transactions \
-  --env SCENARIO=hot_destination \
-  --env RATE=4500 \
-  --env DURATION=30s \
-  --env VUS=800 \
-  --env MAX_VUS=4000 \
-  tests/loadtest/script.js
-```
-
-<Note>
-
-**Start each run with an empty queue.** If transactions from the previous run are still waiting to be applied, they may affect the next result.
-
-</Note>
-
-</Step>
-
-<Step title="Repeat for each workload shape">
-
-Run the same 30-second test for the remaining shapes by changing the scenario flags.
+On your Blnk server host, set only your database, Redis/Valkey, and port, run migrations, and start the server and workers:
 
 ```bash wrap
-# Baseline: unique source and destination
---env SCENARIO=contention --env HOT_RPS=1 --env RANDOM_RPS=4500
+export BLNK_DATA_SOURCE_DNS="postgres://<user>:<password>@<postgres-host>:25060/blnk?sslmode=require"
+export BLNK_REDIS_DNS="rediss://default:<password>@<valkey-host>:25061/0"
+export BLNK_SERVER_PORT=5001
 
-# Hot source
---env SCENARIO=hot_source --env RATE=4500
-
-# Hot pair
---env SCENARIO=contention --env HOT_RPS=4500 --env RANDOM_RPS=1
+blnk migrate up
+blnk start &
+blnk workers &
 ```
-
-The suite's `baseline` scenario uses a fixed number of virtual users, so it cannot maintain a specific arrival rate. To test uncontended traffic at a known rate, use `contention` with `HOT_RPS=1`.
-
-`HOT_RPS` and `RANDOM_RPS` cannot be set to `0`.
 
 </Step>
 
-<Step title="Wait for all accepted transactions to be applied">
+<Step title="Point the harness at your server and database">
 
-After the load test stops, run the following query repeatedly:
+On a separate load-generator machine (so the load generator does not compete with Blnk for CPU), clone the repo and export the server URL and PostgreSQL URI:
 
-```sql wrap
-SELECT count(*) FILTER (WHERE status IN ('INFLIGHT')) AS processed
-FROM blnk.transactions;
+```bash wrap
+cd tests/bench
+export BLNK_URL="http://<blnk-server-ip>:5001"
+export PGURI="postgres://<user>:<password>@<postgres-host>:25060/blnk?sslmode=require"
 ```
-
-When the count stops increasing across two consecutive checks, the workers have finished processing the run.
-
-To get applied TPM, pick two readings while the count is still rising. Record the processed count and the clock time for each, then divide the extra processed rows by the minutes between those readings:
-
-```text wrap
-applied TPM = (later count - earlier count) / elapsed minutes
-```
-
-For example, if `processed` goes from 12,000 to 21,600 in 1 minute, applied TPM is 9,600.
-
-<Warning>
-**Measure against the clock** between the checks, not against `created_at`. That timestamp is when the transaction was created, not when it was applied.
-</Warning>
 
 </Step>
 
-<Step title="Check for lost transactions">
+<Step title="Run the full suite">
 
-Compare the final `applied` count with the number of transactions accepted during the k6 run.
+Run 2 rounds. To start each round on a clean database, optionally pass `RESET_CMD`:
 
-If the two numbers match, every accepted transaction was eventually applied. If `applied` is lower, some accepted transactions did not reach the ledger. 
+```bash wrap
+bash run.sh 2 defaults
+```
 
-Open the [queue monitoring dashboard](/operating/monitoring-port) at `http://localhost:5004/monitoring` and look for pending, failed, or discarded work to see what happened.
+Or run a single case after creating the 2,000 test balances:
+
+```bash wrap
+(cd loadgen && go build -o ../bin/loadgen .)
+(cd setup && go build -o ../bin/setup .)
+./bin/setup -url "$BLNK_URL" -n 2000
+
+# Direct spread, 32 concurrent clients
+python3 run_case.py --build defaults --round 1 --name spread-c32 -scenario spread -c 32 -d 20s -warmup 3s
+
+# Queued spread, 64 concurrent clients
+python3 run_case.py --build defaults --round 1 --name qspread-c64 --queued -scenario spread -skip-queue=false -c 64 -d 20s -warmup 3s
+
+# Atomic bulk 100 on one hot balance, 8 concurrent clients
+python3 run_case.py --build defaults --round 1 --name bulkhot100-c8 -legs 100 -scenario bulk-hot -legs 100 -c 8 -d 20s -warmup 3s
+```
+
+Each case saves a JSON summary in `tests/bench/runs/` with accepted/completed throughput, client p50/p95/p99 latency, PostgreSQL applied rate, and (for queued cases) drain time and end-to-end apply latency.
+
+</Step>
+
+<Step title="Verify correctness in PostgreSQL">
+
+Run the correctness SQL checks after your run completes (and after queued workloads have drained):
+
+```bash wrap
+psql "$PGURI" -f check.sql
+```
+
+Every problem count (`mismatched_balances`, `duplicate_references`, `queued_unresolved`, `queued_applied_twice`, `rejected`) must be `0`, and `sum_balance` must be `0`.
 
 </Step>
 
 </Steps>
 
-## What affects these results
 
-**The API server and transaction workers ran on the same 4 vCPU host**. Increasing worker concurrency can raise applied TPM because more queued transactions are processed in parallel. But on a shared host, those workers also compete with the API for CPU, which can reduce the rate the API can accept.
+---
 
-**The load test also creates balances during each run**. That adds extra database work to every request. It affects the uncontended workload most, because each transaction creates both a new source and a new destination balance.
+<NeedHelp />
 
 <RelatedTopics
   items={[
-    { title: "Load testing", href: "/operating/load-testing" },
     { title: "Handling hot balances", href: "/guides/hot-balances" },
     { title: "Concurrency", href: "/guides/concurrency" },
-    { title: "Transaction configuration", href: "/operating/configuration/transactions" },
+    { title: "Bulk transactions", href: "/transactions/bulk-transactions" },
+    { title: "Transaction configuration", href: "/advanced/configuration/transactions" },
   ]}
 />
