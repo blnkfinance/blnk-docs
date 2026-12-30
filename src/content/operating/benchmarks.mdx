@@ -127,12 +127,12 @@ The rest of the 15 ms is network round trips, TLS Redis lock acquire/release, an
 
 Requests use `skip_queue: false`. The API accepts each transaction into the queue and returns `201`; the 4 default workers coalesce and apply them to PostgreSQL in the background.
 
-| Clients (`-c`) | Accepted / sec | API p50 / p99 | Applied / sec (incl. drain) | Applied / min (TPM) | Drain time | E2E apply p50 / p99 |
-| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| 8 | 1,134/s | 5.9 / 25.6 ms | 459/s | 27,520 | 36.2 s | 34.1 / 50.2 s |
-| 32 | 2,555/s | 10.7 / 42.1 ms | 1,408/s | 84,500 | 22.6 s | 15.9 / 32.1 s |
-| 64 | 3,387/s | 17.2 / 49.1 ms | **1,449/s** | **86,910** | 34.1 s | 22.4 / 43.1 s |
-| 128 | **3,589/s** | 32.3 / 91.5 ms | 1,013/s | 60,790 | 63.4 s | 36.4 / 70.7 s |
+| Clients (`-c`) | Accepted / sec | API p50 | API p99 | Applied / sec (incl. drain) | Applied / min (TPM) | Drain time | E2E apply p50 | E2E apply p99 |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| 8 | 1,134/s | 5.9 ms | 25.6 ms | 459/s | 27,520 | 36.2 s | 34.1 s | 50.2 s |
+| 32 | 2,555/s | 10.7 ms | 42.1 ms | 1,408/s | 84,500 | 22.6 s | 15.9 s | 32.1 s |
+| 64 | 3,387/s | 17.2 ms | 49.1 ms | **1,449/s** | **86,910** | 34.1 s | 22.4 s | 43.1 s |
+| 128 | **3,589/s** | 32.3 ms | 91.5 ms | 1,013/s | 60,790 | 63.4 s | 36.4 s | 70.7 s |
 
 With default coalescing (`batch_size: 1000`), the API accepts up to **3,589 requests/sec** (215,360 TPM) with p99 under 92 ms, and the 4 workers sustain **1,449 applied postings/sec** (86,910 TPM) — clearing a 20-second burst of ~68,000 postings in 34 seconds.
 
@@ -154,11 +154,11 @@ When every transaction hits the same balance, direct postings must acquire and r
 
 ### Queued postings (`skip_queue: false`) on one hot balance (`-c 32`)
 
-| Shape | Accepted / sec | API p50 / p99 | Applied / sec (incl. drain) | Applied / min (TPM) | Drain time | E2E apply p50 / p99 |
-| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| Hot destination (`qhot-in`) | 2,570/s | 10.8 / 39.6 ms | **876/s** | **52,550** | 47.7 s | 26.1 / 56.1 s |
-| Hot source (`qhot-out`) | 2,079/s | 13.3 / 47.0 ms | **634/s** | **38,020** | 59.2 s | 34.0 / 65.2 s |
-| `@world` → hot (`qworld-hot`) | 2,594/s | 10.5 / 45.4 ms | **2,094/s** | **125,650** | 7.6 s | 4.8 / 7.6 s |
+| Shape | Accepted / sec | API p50 | API p99 | Applied / sec (incl. drain) | Applied / min (TPM) | Drain time | E2E apply p50 | E2E apply p99 |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| Hot destination (`qhot-in`) | 2,570/s | 10.8 ms | 39.6 ms | **876/s** | **52,550** | 47.7 s | 26.1 s | 56.1 s |
+| Hot source (`qhot-out`) | 2,079/s | 13.3 ms | 47.0 ms | **634/s** | **38,020** | 59.2 s | 34.0 s | 65.2 s |
+| `@world` → hot (`qworld-hot`) | 2,594/s | 10.5 ms | 45.4 ms | **2,094/s** | **125,650** | 7.6 s | 4.8 s | 7.6 s |
 
 **Takeaway:** On a single hot balance, direct postings cap around **90/s** because each posting holds the balance lock across network round trips. Switching the same hot balance to the queue lifts applied throughput by **7× to 23×** (634 to 2,094/s) with zero errors.
 
@@ -190,10 +190,10 @@ Multi-leg splits and `/transactions/bulk` amortize network round trips and lock 
 
 To test whether large batches starve live single-user traffic on the same hot balance, we ran 16 concurrent clients sending single `hot-out` postings alone, and then ran them again while a background client continuously submitted 100-item atomic `bulk-hot` batches debiting the same balance.
 
-| Phase | Single postings / sec | Singles p50 / p99 | Concurrent 100-item batches |
-| :-- | :-- | :-- | :-- |
-| Singles alone (`-c 16`) | 91.3/s | 168.6 / 272.4 ms | — |
-| Singles + 100-item hot batches | 77.3/s | 199.1 / 402.7 ms | 347 legs/s (p50 310.5 ms, p99 520.8 ms) |
+| Phase | Single postings / sec | Singles p50 | Singles p99 | Concurrent 100-item batches |
+| :-- | :-- | :-- | :-- | :-- |
+| Singles alone (`-c 16`) | 91.3/s | 168.6 ms | 272.4 ms | — |
+| Singles + 100-item hot batches | 77.3/s | 199.1 ms | 402.7 ms | 347 legs/s (p50 310.5 ms, p99 520.8 ms) |
 
 Single postings retained **85% of their solo throughput** and stayed around **403 ms p99** while 100-item batches applied an additional 347 legs/sec on the exact same balance, with zero errors.
 
