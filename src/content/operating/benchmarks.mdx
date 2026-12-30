@@ -11,7 +11,6 @@ Blnk is built to move real money accurately, even when many transactions compete
 
 Every number below was measured over the HTTP API against a real PostgreSQL 16 database and Valkey 8 instance across a private network, with **Typesense / search indexing turned off** (posting only).
 
----
 
 ## Reading these numbers (quick guide)
 
@@ -26,7 +25,6 @@ If you are new to ledger benchmarking, here is what each term on this page means
 - **Drain time.** For queued tests, traffic runs for 20 seconds and then stops. **Drain time** is how many seconds workers need after the last request to finish applying every queued transaction. **Applied/s (incl. drain)** divides total applied transactions by the full time from start of load until the queue is empty.
 - **Hot balance.** A single balance touched by many concurrent transactions — for example a settlement account, fee collector, payout wallet, or `@world`. Because two postings cannot safely mutate the same balance at the same time, they have to take turns on that balance's lock.
 
----
 
 ## Setup
 
@@ -80,7 +78,6 @@ Out of the box, Blnk defaults to:
 - **Transaction workers:** 4 concurrent workers
 - **Search / Typesense:** disabled unless configured
 
----
 
 ## What each test does
 
@@ -97,7 +94,6 @@ Each case runs a 3-second warmup followed by a 20-second measurement window usin
 | **Hot-balance bulk** (`bulkhot20`, `bulkhot100`) | 20 or 100 transactions in one atomic `skip_queue` bulk call, all debiting the same hot balance | High-volume payout or fee sweep from one wallet |
 | **Mixed contention** | 16 clients sending single `hot-out` postings while 1 client loops 100-item `bulk-hot` batches on the same balance | Live user withdrawals alongside background batch payouts |
 
----
 
 ## Direct postings spread across balances
 
@@ -126,7 +122,6 @@ On a local machine where PostgreSQL and Redis share localhost, a single direct p
 
 The rest of the 15 ms is network round trips, TLS Redis lock acquire/release, and PostgreSQL WAL fsync on commit. That is why concurrency, worker coalescing, and bulk batching multiply throughput so dramatically on real infrastructure.
 
----
 
 ## Queued postings spread across balances
 
@@ -141,7 +136,6 @@ Requests use `skip_queue: false`. The API accepts each transaction into the queu
 
 With default coalescing (`batch_size: 1000`), the API accepts up to **3,589 requests/sec** (215,360 TPM) with p99 under 92 ms, and the 4 workers sustain **1,449 applied postings/sec** (86,910 TPM) — clearing a 20-second burst of ~68,000 postings in 34 seconds.
 
----
 
 ## Hot-balance performance (direct vs. queued)
 
@@ -168,7 +162,6 @@ When every transaction hits the same balance, direct postings must acquire and r
 
 **Takeaway:** On a single hot balance, direct postings cap around **90/s** because each posting holds the balance lock across network round trips. Switching the same hot balance to the queue lifts applied throughput by **7× to 23×** (634 to 2,094/s) with zero errors.
 
----
 
 ## Splits and bulk postings
 
@@ -192,7 +185,6 @@ Multi-leg splits and `/transactions/bulk` amortize network round trips and lock 
 
 **Takeaway:** Batching turns a single hot balance from **~90 postings/sec** (single direct) into **2,033 postings/sec** (121,950 TPM, ~22× higher) with p99 under 600 ms and zero lock-timeout errors.
 
----
 
 ## Mixed contention (singles alongside hot batches)
 
@@ -205,7 +197,6 @@ To test whether large batches starve live single-user traffic on the same hot ba
 
 Single postings retained **85% of their solo throughput** and stayed around **403 ms p99** while 100-item batches applied an additional 347 legs/sec on the exact same balance, with zero errors.
 
----
 
 ## Correctness and reliability
 
@@ -225,7 +216,6 @@ After every round, `tests/bench/check.sql` verifies ledger invariants directly i
 
 Across **1.70 million applied transactions** in two full rounds, every balance matched the sum of its applied transactions, double-entry netted to exactly zero, and zero transactions were lost, duplicated, or rejected.
 
----
 
 ## When to use direct, queued, or bulk
 
@@ -235,7 +225,6 @@ Across **1.70 million applied transactions** in two full rounds, every balance m
 | **Queued (`skip_queue: false`)** | You have bursty traffic or hot balances (settlement, fees, omnibus wallets) and can apply asynchronously | **~3,589/s** accepted; **634–2,094/s** applied depending on shape |
 | **Bulk (`/transactions/bulk`)** | You already have a batch of postings (payouts, payroll, fee sweeps, settlements), especially on a hot balance | **1,440–1,514/s** spread; up to **2,033/s** on a single hot balance |
 
----
 
 ## Reproducing these tests
 
@@ -315,7 +304,6 @@ Every problem count (`mismatched_balances`, `duplicate_references`, `queued_unre
 </Steps>
 
 
----
 
 <NeedHelp />
 
