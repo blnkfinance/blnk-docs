@@ -71,9 +71,9 @@ const response = await blnk.Search.filter(
     ],
     sort_by: 'created_at',
     sort_order: 'desc',
-    include_count: true,
     limit: 20,
     offset: 0,
+    include_count: true,
   },
   'transactions',
 );
@@ -120,9 +120,9 @@ response = blnk.search.filter(
     ],
     "sort_by": "created_at",
     "sort_order": "desc",
-    "include_count": True,
     "limit": 20,
     "offset": 0,
+    "include_count": True,
   },
   "transactions",
 )
@@ -156,17 +156,16 @@ ApiResponse<JsonNode> response = blnk.search().filter(
 | `filters` | array | Yes | Array of filter objects |
 | `sort_by` | string | No | Field to sort by (default: `created_at`) |
 | `sort_order` | string | No | Sort direction: `asc` or `desc` (default: `desc`) |
-| `include_count` | boolean | No | Include total count in response (default: `false`) |
+| `include_count` | boolean | Yes | Pass `true`. The response is `{ data, total_count }`. |
 | `limit` | integer | No | Max records to return.  |
 | `offset` | integer | No | Records to skip (default: `0`) |
 | `logical_operator` | string | No | Combine filters with `"and"` (default) or `"or"` |
 
 ## Response format
 
-The response format depends on whether `include_count` is enabled.
+Pass `include_count: true`. The response is an object with `data` and `total_count`.
 
-<CodeGroup>
-```json include_count: true wrap
+```json 200 OK wrap
 {
   "data": [
     {
@@ -182,25 +181,6 @@ The response format depends on whether `include_count` is enabled.
   "total_count": 150
 }
 ```
-
-```json include_count: false (default) wrap
-[
-  {
-    "transaction_id": "txn_6164573b-6cc8-45a4-ad2e-7b4ba6a60f7d",
-    "amount": 15000,
-    "currency": "USD",
-    "status": "APPLIED",
-    "source": "bln_28edb3e5-c168-4127-a1c4-16274e7a28d3",
-    "destination": "bln_ebcd230f-6265-4d4a-a4ca-45974c47f746",
-    "created_at": "2024-01-15T10:30:00Z"
-  }
-]
-```
-</CodeGroup>
-
-<Warning>
-If `include_count` is `true`, an additional query will run to fetch the total count, which may impact performance on large datasets.
-</Warning>
 
 ## Filter object
 
@@ -352,7 +332,8 @@ curl -X POST "http://localhost:5001/transactions/filter" \
         "operator": "eq",
         "value": "premium"
       }
-    ]
+    ],
+    "include_count": true
   }'
 ```
 
@@ -366,6 +347,7 @@ const response = await blnk.Search.filter(
         value: 'premium',
       },
     ],
+    include_count: true,
   },
   'transactions',
 );
@@ -380,6 +362,7 @@ results, _, _ := client.Transaction.Filter(blnkgo.FilterParams{
             Value: "premium",
         },
     },
+    IncludeCount: true,
 })
 ```
 
@@ -393,6 +376,7 @@ response = blnk.search.filter(
         "value": "premium",
       },
     ],
+    "include_count": True,
   },
   "transactions",
 )
@@ -406,7 +390,8 @@ ApiResponse<JsonNode> response = blnk.search().filter(
             .field("meta_data.customer_type")
             .operator("eq")
             .value("premium")
-        )),
+        ))
+        .includeCount(true),
     "transactions");
 ```
 </CodeGroup>
@@ -420,7 +405,8 @@ ApiResponse<JsonNode> response = blnk.search().filter(
         "customer_type": "premium"
       }
     }
-  ]
+  ],
+  "total_count": 1
 }
 ```
 
@@ -461,7 +447,7 @@ For the full error catalogue, see [API error codes](/operating/error-codes).
 
 2. **Paginate large results**: Always use pagination when expecting many results. This improves performance and reduces response times.
 
-3. **Use `include_count` sparingly**: Only request counts when necessary, as it adds overhead on large datasets.
+3. **Pass `include_count: true`**: Every filter request should include it so the response is always `{ data, total_count }`.
 
 4. **Use appropriate operators**: Use `eq` for exact matches, `ilike` for case-insensitive searches, and `in` for multiple values.
 

@@ -16,6 +16,7 @@ These patterns cover most setups:
 | Use case | Scopes | What the key can do |
 | :-- | :-- | :-- |
 | Read-only reporting | `ledgers:read`, `balances:read` | View ledgers and balances, including their filter routes |
+| Search | `search:read`, `transactions:read` | Search the transactions collection. Add the matching read scope for each other collection you search. |
 | Payment processing | `transactions:write`, `balances:read` | Create transactions and check balances |
 | Identity management | `identities:write`, `identities:read` | Create and view identities |
 | Metadata updates | `metadata:write` | Update metadata on ledgers, transactions, identities, and balances |
@@ -71,6 +72,14 @@ You can use `*` as a wildcard on either side. `ledgers:*` grants all ledger acti
 <Note>
 `POST /{id}/metadata` maps to the `metadata` resource. A scoped key needs `metadata:write` to [update metadata](/search/metadata).
 </Note>
+
+<Version>From 0.16.0, search and `include` need extra read scopes.</Version>
+
+Searching a Typesense collection needs `search:read` or `search:write`, plus that collection's read scope: `ledgers:read`, `balances:read`, `transactions:read`, `identities:read`, or `reconciliation:read`. Collection names outside this list are rejected, including for `*:*`. Multi-search rejects the whole batch if any collection is not readable.
+
+`GET /balances/{id}` and `GET /accounts/{id}` with `include` return `403` when the key lacks the included resource's read scope. `include=identity` needs `identities:read`. `include=ledger` needs `ledgers:read`. `include=balance` on an account needs `balances:read`.
+
+Scoped keys can call `POST /balances-snapshots` and `GET /backup-s3` with the matching scope.
 
 <Warning>
 Hook management requires the [master key](/operating/secure-blnk#master-key). Scoped keys cannot manage hooks.

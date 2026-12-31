@@ -6,6 +6,43 @@ metaDescription: "Explore the Blnk Core changelog. Track releases, fixes, enhanc
 icon: "history"
 ---
 
+<Update label="0.16.0" description="Dec 31, 2026">
+  ## Authentication is required to start
+
+  `blnk start` and `blnk workers` refuse to start when `server.secure` is false, unless `BLNK_ALLOW_INSECURE=true`. Secure mode without `server.secret_key` is also refused.
+
+  A generated `blnk.json` sets `server.secure: true` and creates a master key. Compose publishes ports 5001 and 5004 on `127.0.0.1` only.
+
+  <Warning>
+    0.16.0 changes authentication, search scopes, currency and precision checks, retries, refunds, atomic bulk, JSON durations, and reconciliation CSV uploads, and adds ten database migrations. Read the [0.16.0 migration guide](/migrations/core/v16-migration) before you upgrade.
+  </Warning>
+
+  See also: [Secure your Blnk server](/operating/secure-blnk).
+
+  ## Unmatched reconciliation records
+
+  `GET /reconciliation/{id}/unmatched` lists unmatched external records of a completed, non-dry-run `one_to_one` run. See also: [List unmatched reconciliation records](/reference/reconciliation-unmatched).
+
+  ## Inflight metadata and pending holds
+
+  `PUT /transactions/inflight/{id}` accepts `meta_data`. Committing or voiding a queued hold that is not booked yet returns `409 TXN_INFLIGHT_PENDING`. See also: [Update inflight](/reference/update-inflight).
+
+  ## Fixes & improvements
+
+  1. **Search and include scopes:** Searching a Typesense collection needs `search:read` or `search:write` plus that collection's read scope. `include` on a balance or account needs the included resource's read scope. See also: [API key scopes](/operating/api-keys/scopes).
+  2. **Currency and precision:** A transaction whose `currency` or `precision` differs from its source or destination balance is rejected with `TXN_CURRENCY_MISMATCH` or `TXN_PRECISION_MISMATCH`. Balance responses include `precision` once it is set. See also: [Precision](/transactions/precision).
+  3. **Idempotent retries:** Retrying `POST /transactions` or `POST /transactions/bulk` with a used reference and the same money movement returns `201` with `Idempotent-Replay: true`. A different movement returns `409 TXN_IDEMPOTENCY_CONFLICT`. See also: [Record a transaction](/transactions/single-transaction).
+  4. **Hash chain:** The transaction hash chain is on by default. `blnk verify-chain` fails when the newest sealed rows were deleted. See also: [Transaction hashing](/transactions/hash).
+  5. **Refunds:** A `VOID` transaction can be refunded. A refund is dated when it is made. A rejected refund can be retried. See also: [Refunds](/transactions/refunds).
+  6. **Atomic bulk and splits:** A failed atomic bulk request saves nothing. Queued atomic items run in the order they were sent. Split rounding uses largest remainders, and a queued split is accepted whole. See also: [Bulk transactions](/transactions/bulk-transactions) and [Split transactions](/transactions/split-transactions).
+  7. **Response fields:** `GET /transactions/reference/{reference}` returns the stored `precision` and `hash`. `GET /transactions/{id}` and lookup by reference return `scheduled_for`. `GET /balances/{id}?include=identity` on a balance without an identity returns `"identity": {}`. See also: [Get transaction by reference](/reference/get-transaction-by-reference).
+  8. **Webhooks and search:** Large `precise_amount` values stay exact in webhook bodies. Numeric `meta_data` values are indexed in Typesense as floats. See also: [Webhooks](/webhooks/overview).
+  9. **Queue recovery:** Recovery also picks up overdue `SCHEDULED` transactions and holds whose expiry or auto-commit time has passed. Infrastructure failures no longer end as `REJECTED`. See also: [Queue recovery](/operating/queue-recovery).
+  10. **JSON durations:** Integer durations in `blnk.json` are seconds. Redis `conn_max_idle_time`, Typesense `backpressure_retry_interval`, and queue `backpressure_check_interval` stay in nanoseconds. See also: [0.16.0 migration guide](/migrations/core/v16-migration#json-durations).
+  11. **Reconciliation:** CSV uploads reject unreadable amounts and dates that are not RFC3339. Matching results no longer record a matched row as unmatched. See also: [External data](/reconciliations/external-data).
+  12. General bug fixes and improvements.
+</Update>
+
 <Update label="0.15.10" description="Nov 30, 2026">
   ## Typesense schema on startup
 

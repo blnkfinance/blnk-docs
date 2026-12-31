@@ -8,7 +8,9 @@ metaDescription: "Explore how to issue refunds in Blnk, manage refund logic, and
 
 In general, when you refund a transaction, Blnk reverses the money movement from the original - funds return from the destination balance to the source balance. 
 
-Blnk records the reversal as a new transaction; the original record is not modified. You can refund each original transaction only once. A second attempt returns `409 TXN_ALREADY_REFUNDED` and does not move balances.
+Blnk records the reversal as a new transaction; the original record is not modified. You can refund each original transaction only once. A second successful attempt returns `409 TXN_ALREADY_REFUNDED` and does not move balances.
+
+From 0.16.0, a refund that was rejected can be retried. Later attempts use `<id>_refund_2`, `<id>_refund_3`, and so on. A refund is dated when it is made, except a rollback of a failed atomic batch and a refund of a payment dated in the future, which keep the original date.
 
 ## Which transactions can be refunded
 
@@ -21,7 +23,7 @@ For inflight or split transactions, the ID you pass matters. Use the table below
 | `APPLIED` | Yes | The source and destination balances are reversed. |
 | `INFLIGHT` | Yes | Only if the inflight transaction has been committed or voided. |
 | `QUEUED` | Yes | Refunds all child `APPLIED` transactions linked to the queued parent. Use the `meta_data.QUEUED_PARENT_TRANSACTION` to refund. |
-| `VOID` | No | To refund a voided transaction, use its parent inflight transaction ID instead. |
+| `VOID` | Yes | From 0.16.0, refunding a void reopens the released hold as `INFLIGHT` on the original source and destination. Pass the void id or the hold id. A void can be refunded once. |
 | `SCHEDULED`, `REJECTED` | No | Not refundable. |
 
 ## Applying refunds
@@ -231,7 +233,7 @@ If the original transaction has `{"type": "deposit", "channel": "card"}` and you
 
 Only [inflight](/transactions/inflight/create-inflight) transactions that have been committed or voided can be refunded. Active inflight holds cannot be refunded. 
 
-Always pass the original `INFLIGHT` transaction ID to the API, not the ID of its `APPLIED` or `VOID` child.
+For a committed hold, pass the original `INFLIGHT` transaction ID. From 0.16.0, a voided hold can be refunded with the hold id or the `VOID` child id.
 
 <Tabs>
 <Tab title="Committed inflight">
@@ -271,13 +273,9 @@ ApiResponse<JsonNode> response = blnk.transactions().refund("{inflight_transacti
 
 <Tab title="Voided inflight">
 
-Pass the inflight transaction ID. Do not pass the `VOID` child transaction ID.
+Pass the inflight transaction ID or the `VOID` child ID.
 
-Blnk restores the voided amount as a reverse-direction `INFLIGHT` hold instead of applying it immediately.
-
-<Warning>
-Using the `VOID` child ID to refund will result in a `404 TXN_NOT_FOUND` error. This is because the `VOID` child is not considered a valid transaction to refund.
-</Warning>
+Blnk reopens the released hold as an `INFLIGHT` transaction on the original source and destination, for the amount the void released, and checks funds like a new hold.
 
 <CodeGroup>
 ```bash cURL wrap
@@ -433,7 +431,7 @@ To resolve the error:
 
 | Code | What to do |
 | :-- | :-- |
-| `TXN_NOT_FOUND` | Confirm the ID is the original `APPLIED` or queued parent, not a `VOID` child. |
+| `TXN_NOT_FOUND` | Confirm the ID is the original `APPLIED` or queued parent, the hold, or from 0.16.0 the `VOID` child. |
 | `TXN_ALREADY_REFUNDED` | Treat the refund as complete. Do not retry. |
 | `GEN_CONFLICT` | Inspect the failed legs. Retry only legs that are still refundable. |
 

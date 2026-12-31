@@ -11,7 +11,7 @@ For queue names, sharding, retries, and hot-lane routing, see [Queue configurati
 
 ## Transaction settings
 
-Use these settings to control transaction batching, worker behavior, and queued validation.
+Use these settings to control transaction batching, worker behavior, queued saves, and retries of a used reference.
 
 <CodeGroup>
 ```bash blnk.env
@@ -19,6 +19,10 @@ BLNK_TRANSACTION_MAX_QUEUE_SIZE=1000
 BLNK_TRANSACTION_MAX_WORKERS=10
 BLNK_TRANSACTION_INDEX_QUEUE_PREFIX=transactions
 BLNK_TRANSACTION_ENABLE_QUEUED_CHECKS=false
+BLNK_TRANSACTION_DISABLE_IDEMPOTENT_REPLAY=false
+BLNK_TRANSACTION_QUEUED_SAVE_BATCH_SIZE=200
+BLNK_TRANSACTION_QUEUED_SAVE_CONCURRENCY=100
+BLNK_TRANSACTION_QUEUED_SAVE_FLUSHERS=4
 ```
 
 ```json blnk.json
@@ -28,7 +32,11 @@ BLNK_TRANSACTION_ENABLE_QUEUED_CHECKS=false
     "max_queue_size": 1000,
     "max_workers": 10,
     "index_queue_prefix": "transactions",
-    "enable_queued_checks": false
+    "enable_queued_checks": false,
+    "disable_idempotent_replay": false,
+    "queued_save_batch_size": 200,
+    "queued_save_concurrency": 100,
+    "queued_save_flushers": 4
   }
 }
 ```
@@ -45,6 +53,18 @@ Concurrency for **batch and reconciliation** transaction workers. For the main R
 </ParamField>
 <ParamField name="BLNK_TRANSACTION_ENABLE_QUEUED_CHECKS" default="false">
 Includes queued debits when loading balances for pre-transaction validation.
+</ParamField>
+<ParamField name="BLNK_TRANSACTION_DISABLE_IDEMPOTENT_REPLAY" default="false">
+When `true`, a create that repeats a used reference returns `409` instead of replaying the recorded transaction.
+</ParamField>
+<ParamField name="BLNK_TRANSACTION_QUEUED_SAVE_BATCH_SIZE" default="200">
+How many queued transactions are saved with one insert. `1` saves each on its own.
+</ParamField>
+<ParamField name="BLNK_TRANSACTION_QUEUED_SAVE_CONCURRENCY" default="100">
+How many queued transactions are being saved at once before the API answers.
+</ParamField>
+<ParamField name="BLNK_TRANSACTION_QUEUED_SAVE_FLUSHERS" default="4">
+How many of those inserts run at once.
 </ParamField>
 
 ## Coalescing settings
@@ -73,7 +93,7 @@ BLNK_TRANSACTION_DISABLE_BATCH_REFERENCE_CHECK=false
 Maximum number of compatible queued transactions Blnk tries to process in one coalesced batch.
 </ParamField>
 <ParamField name="BLNK_TRANSACTION_ENABLE_COALESCING" default="true">
-Enables coalesced execution for normal queued transaction processing.
+Enables coalesced execution for normal queued transaction processing. From 0.16.0, `enable_coalescing: false` is honored.
 </ParamField>
 <ParamField name="BLNK_TRANSACTION_DISABLE_BATCH_REFERENCE_CHECK" default="false">
 Skips the bulk reference lookup during coalesced batch processing. References are still validated per transaction. When `false`, the bulk check stays enabled.
@@ -138,9 +158,11 @@ If locks are not acquired in time, the **operation fails with a lock error**. Fo
 
 ## Hash chain settings
 
-<Info>Available in version 0.15.0 and later.</Info>
+<Version>Available in version 0.15.0 and later.</Version>
 
-The optional [transaction hash chain](/transactions/hash) seals applied transactions into a global tamper-evident sequence. It is **disabled by default**. When enabled, a background processor backfills unchained rows and appends new transactions after a trailing delay. 
+The [transaction hash chain](/transactions/hash) seals applied transactions into a global tamper-evident sequence. From 0.16.0 it is **on by default**. A background processor backfills unchained rows and appends new transactions after a trailing delay.
+
+Set `enabled` to `false` to turn it off. 
 
 Run `blnk verify-chain` from your Core deployment to check chain integrity.
 
@@ -148,7 +170,7 @@ In `blnk.json`, `poll_interval` and `trailing_delay` are **integer seconds**. En
 
 <CodeGroup>
 ```bash blnk.env
-BLNK_TRANSACTION_HASHCHAIN_ENABLED=false
+BLNK_TRANSACTION_HASHCHAIN_ENABLED=true
 BLNK_TRANSACTION_HASHCHAIN_POLL_INTERVAL=5s
 BLNK_TRANSACTION_HASHCHAIN_BATCH_SIZE=1000
 BLNK_TRANSACTION_HASHCHAIN_TRAILING_DELAY=30s
@@ -158,7 +180,7 @@ BLNK_TRANSACTION_HASHCHAIN_TRAILING_DELAY=30s
 {
   "transaction": {
     "hash_chain": {
-      "enabled": false,
+      "enabled": true,
       "poll_interval": 5,
       "batch_size": 1000,
       "trailing_delay": 30
@@ -168,8 +190,8 @@ BLNK_TRANSACTION_HASHCHAIN_TRAILING_DELAY=30s
 ```
 </CodeGroup>
 
-<ParamField name="BLNK_TRANSACTION_HASHCHAIN_ENABLED" default="false">
-Enables the background hash-chain processor.
+<ParamField name="BLNK_TRANSACTION_HASHCHAIN_ENABLED" default="true">
+Enables the background hash-chain processor. From 0.16.0 the default is `true`.
 </ParamField>
 <ParamField name="BLNK_TRANSACTION_HASHCHAIN_POLL_INTERVAL" default="5s / 5">
 How often the processor polls for unchained transactions. Env: Go duration (for example `5s`). JSON: seconds.

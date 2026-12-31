@@ -5,7 +5,7 @@ description: "Release one hold, many holds, or every leg in a split or batch."
 metaDescription: "Void inflight transactions, including bulk voids and automatic expiry in Blnk."
 ---
 
-After you [create an inflight transaction](/transactions/inflight/create-inflight), void it when the transfer should not settle. Void releases whatever is still held and leaves settled balances unchanged. Blnk creates a child transaction with `VOID` status.
+After you [create an inflight transaction](/transactions/inflight/create-inflight), void it when the transfer should not settle. Void releases whatever is still held and leaves settled balances unchanged. Blnk creates a child transaction with `VOID` status. From 0.16.0, the void body can include `meta_data`. Voiding a queued hold that is not booked yet returns `409 TXN_INFLIGHT_PENDING`.
 
 Void takes no amount. If you [committed part of the hold](/transactions/inflight/commit-inflight#partial-commits) first, void releases only the leftover. It does not reverse amount already applied.
 
@@ -432,6 +432,7 @@ On the default queue, Blnk rejects a second commit or void before enqueueing ano
 | :-- | :-- |
 | `GEN_CONFLICT` | A commit or void is already queued for this inflight transaction. |
 | `TXN_DUPLICATE_REFERENCE` | `reference` was already used for a different amount or action. |
+| `TXN_INFLIGHT_PENDING` | The queued hold is not booked yet. Retry after a short delay. |
 | `TXN_ALREADY_COMMITTED` | You try to void a fully committed inflight transaction. |
 | `TXN_ALREADY_VOIDED` | The inflight transaction is already voided. |
 | `TXN_NOT_INFLIGHT` | The transaction is not `INFLIGHT`. |
