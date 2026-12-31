@@ -24,7 +24,7 @@ Review this guide before you upgrade if your app starts Core without authenticat
 | Refund dates | Apps that read historical balances | A refund is dated when it is made. |
 | Atomic bulk | Apps that send atomic bulk requests | A failed atomic batch saves nothing. Earlier items are not applied and then reversed. |
 | JSON durations | Apps that set integer durations in `blnk.json` | Those integers are seconds. Nanosecond values fail at startup if they are too large. |
-| Reconciliation CSV uploads | Apps that upload CSV files | Unreadable amounts and dates that are not RFC3339 are rejected per row. |
+| Reconciliation CSV uploads | Apps that upload CSV files | Unreadable amounts and dates that are not RFC3339 fail the upload. |
 
 ## Database migrations
 
@@ -171,9 +171,9 @@ Redis `conn_max_idle_time`, Typesense `backpressure_retry_interval`, and queue `
 
 ## Reconciliation CSV uploads
 
-Reconciliation CSV uploads reject rows with unreadable, non-finite, or underflowing amounts, for example `NaN`, `1e400`, or `1,500.00`, and rows whose `date` is not RFC3339. Valid rows in the same upload are still saved, and the upload reports the row errors.
+A CSV upload fails when a row has an unreadable, non-finite, or underflowing amount, for example `NaN`, `1e400`, or `1,500.00`, or a `date` that is not RFC3339. The request returns `500` with `RECON_UPLOAD_PROCESSING_FAILED`.
 
-**What to do:** Send amounts as plain numbers and dates as RFC3339. Fix rejected rows and upload them again. See [External data](/reconciliations/external-data).
+**What to do:** Send amounts as plain numbers and dates as RFC3339. Fix the file and upload it again. See [External data](/reconciliations/external-data).
 
 <RelatedTopics
   items={[
