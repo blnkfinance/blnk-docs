@@ -30,8 +30,8 @@ A completed run that is not a dry run writes match details onto each matched led
   How many matching transactions to skip.
 </ParamField>
 
-<ParamField body="include_count" type="boolean" default="false">
-  When `true`, the response is an object with `data` and `total_count`. When `false` or omitted, the response is the array of transactions.
+<ParamField body="include_count" type="boolean" required>
+  Pass `true`. The response is an object with `data` and `total_count`.
 </ParamField>
 
 ### Response
@@ -79,7 +79,8 @@ curl -X POST "http://localhost:5001/transactions/filter" \
       }
     ],
     "limit": 20,
-    "offset": 0
+    "offset": 0,
+    "include_count": true
   }'
 ```
 
@@ -88,26 +89,29 @@ curl -X POST "http://localhost:5001/transactions/filter" \
 <ResponseExample>
 
 ```json 200 OK
-[
-  {
-    "transaction_id": "txn_c4e70eb8-e4d6-4e04-a2e2-92a43b969e0c",
-    "precise_amount": 125034,
-    "precision": 100,
-    "amount": 1250.34,
-    "currency": "USD",
-    "reference": "ref_2ye281ewiu-1e17-dh17-eh18728hd245",
-    "source": "bln_f344b673-e855-4bda-b769-3e94a02c1941",
-    "destination": "bln_d5cbde84-d20a-485b-8ce8-6677d782c3a1",
-    "status": "APPLIED",
-    "meta_data": {
-      "reconciled": true,
-      "reconciliation_id": "recon_6e6feddd-930b-4e3a-8ba1-a3eee659bb3c",
-      "reconciled_at": "2025-03-15T18:11:52Z",
-      "external_txn_id": "txn9z8y7x6w5v4u3t2s1",
-      "reconciliation_amount": 1250.34
+{
+  "data": [
+    {
+      "transaction_id": "txn_c4e70eb8-e4d6-4e04-a2e2-92a43b969e0c",
+      "precise_amount": 125034,
+      "precision": 100,
+      "amount": 1250.34,
+      "currency": "USD",
+      "reference": "ref_2ye281ewiu-1e17-dh17-eh18728hd245",
+      "source": "bln_f344b673-e855-4bda-b769-3e94a02c1941",
+      "destination": "bln_d5cbde84-d20a-485b-8ce8-6677d782c3a1",
+      "status": "APPLIED",
+      "meta_data": {
+        "reconciled": true,
+        "reconciliation_id": "recon_6e6feddd-930b-4e3a-8ba1-a3eee659bb3c",
+        "reconciled_at": "2025-03-15T18:11:52Z",
+        "external_txn_id": "txn9z8y7x6w5v4u3t2s1",
+        "reconciliation_amount": 1250.34
+      }
     }
-  }
-]
+  ],
+  "total_count": 1
+}
 ```
 
 ```json 400 Bad Request

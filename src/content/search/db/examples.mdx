@@ -23,7 +23,8 @@ curl -X POST "http://localhost:5001/transactions/filter" \
     ],
     "sort_by": "amount",
     "sort_order": "desc",
-    "limit": 50
+    "limit": 50,
+    "include_count": true
   }'
 ```
 
@@ -45,6 +46,7 @@ const response = await blnk.Search.filter(
     sort_by: 'amount',
     sort_order: 'desc',
     limit: 50,
+    include_count: true,
   },
   'transactions',
 );
@@ -59,6 +61,7 @@ results, _, _ := client.Transaction.Filter(blnkgo.FilterParams{
     SortBy: "amount",
     SortOrder: "desc",
     Limit: 50,
+    IncludeCount: true,
 })
 ```
 
@@ -80,6 +83,7 @@ response = blnk.search.filter(
     "sort_by": "amount",
     "sort_order": "desc",
     "limit": 50,
+    "include_count": True,
   },
   "transactions",
 )
@@ -100,7 +104,8 @@ ApiResponse<JsonNode> response = blnk.search().filter(
         ))
         .sortBy("amount")
         .sortOrder("desc")
-        .limit(50),
+        .limit(50)
+        .includeCount(true),
     "transactions");
 ```
 </CodeGroup>
@@ -117,7 +122,8 @@ ApiResponse<JsonNode> response = blnk.search().filter(
       "destination": "bln_ebcd230f-6265-4d4a-a4ca-45974c47f746",
       "created_at": "2024-01-15T10:30:00Z"
     }
-  ]
+  ],
+  "total_count": 1
 }
 ```
 
@@ -238,7 +244,8 @@ curl -X POST "http://localhost:5001/transactions/filter" \
     "filters": [
       { "field": "created_at", "operator": "gte", "value": "2024-01-01" },
       { "field": "created_at", "operator": "lt", "value": "2024-04-01" }
-    ]
+    ],
+    "include_count": true
   }'
 ```
 
@@ -257,6 +264,7 @@ const response = await blnk.Search.filter(
         value: '2024-04-01',
       },
     ],
+    include_count: true,
   },
   'transactions',
 );
@@ -268,6 +276,7 @@ results, _, _ := client.Transaction.Filter(blnkgo.FilterParams{
         {Field: "created_at", Operator: blnkgo.OpGTE, Value: "2024-01-01"},
         {Field: "created_at", Operator: blnkgo.OpLT, Value: "2024-04-01"},
     },
+    IncludeCount: true,
 })
 ```
 
@@ -286,6 +295,7 @@ response = blnk.search.filter(
         "value": "2024-04-01",
       },
     ],
+    "include_count": True,
   },
   "transactions",
 )
@@ -303,21 +313,25 @@ ApiResponse<JsonNode> response = blnk.search().filter(
             .field("created_at")
             .operator("lt")
             .value("2024-04-01")
-        )),
+        ))
+        .includeCount(true),
     "transactions");
 ```
 </CodeGroup>
 
 ```json 200 OK wrap
-[
-  {
-    "transaction_id": "txn_q1_001",
-    "amount": 5000,
-    "currency": "USD",
-    "status": "APPLIED",
-    "created_at": "2024-02-14T09:00:00Z"
-  }
-]
+{
+  "data": [
+    {
+      "transaction_id": "txn_q1_001",
+      "amount": 5000,
+      "currency": "USD",
+      "status": "APPLIED",
+      "created_at": "2024-02-14T09:00:00Z"
+    }
+  ],
+  "total_count": 1
+}
 ```
 
 ## Multiple currencies with pattern search
@@ -334,7 +348,8 @@ curl -X POST "http://localhost:5001/ledgers/filter" \
       { "field": "name", "operator": "ilike", "value": "%savings%" }
     ],
     "sort_by": "name",
-    "sort_order": "asc"
+    "sort_order": "asc",
+    "include_count": true
   }'
 ```
 
@@ -350,6 +365,7 @@ const response = await blnk.Search.filter(
     ],
     sort_by: 'name',
     sort_order: 'asc',
+    include_count: true,
   },
   'ledgers',
 );
@@ -362,6 +378,7 @@ results, _, _ := client.Ledger.Filter(blnkgo.FilterParams{
     },
     SortBy: "name",
     SortOrder: "asc",
+    IncludeCount: true,
 })
 ```
 
@@ -377,6 +394,7 @@ response = blnk.search.filter(
     ],
     "sort_by": "name",
     "sort_order": "asc",
+    "include_count": True,
   },
   "ledgers",
 )
@@ -392,24 +410,28 @@ ApiResponse<JsonNode> response = blnk.search().filter(
             .value("%savings%")
         ))
         .sortBy("name")
-        .sortOrder("asc"),
+        .sortOrder("asc")
+        .includeCount(true),
     "ledgers");
 ```
 </CodeGroup>
 
 ```json 200 OK wrap
-[
-  {
-    "ledger_id": "ldg_savings_001",
-    "name": "Customer Savings Accounts",
-    "created_at": "2024-01-01T00:00:00Z"
-  },
-  {
-    "ledger_id": "ldg_savings_002",
-    "name": "High-Yield Savings",
-    "created_at": "2024-03-15T00:00:00Z"
-  }
-]
+{
+  "data": [
+    {
+      "ledger_id": "ldg_savings_001",
+      "name": "Customer Savings Accounts",
+      "created_at": "2024-01-01T00:00:00Z"
+    },
+    {
+      "ledger_id": "ldg_savings_002",
+      "name": "High-Yield Savings",
+      "created_at": "2024-03-15T00:00:00Z"
+    }
+  ],
+  "total_count": 2
+}
 ```
 
 ## Transactions by balance
@@ -440,8 +462,8 @@ const response = await blnk.Search.filter(
         value: 'bln_5ce86029-3c2e-4e2a-aae2-7fb931ca4c4f',
       },
     ],
-    include_count: true,
     limit: 100,
+    include_count: true,
   },
   'transactions',
 );
@@ -471,8 +493,8 @@ response = blnk.search.filter(
         "value": "bln_5ce86029-3c2e-4e2a-aae2-7fb931ca4c4f",
       },
     ],
-    "include_count": True,
     "limit": 100,
+    "include_count": True,
   },
   "transactions",
 )
