@@ -1,8 +1,8 @@
 ---
 title: "Observability Configuration"
 sidebarTitle: "Observability"
-description: "Enable observability and configure Cloud DSN and OTLP endpoints in Blnk."
-metaDescription: "Enable observability and configure Cloud DSN and OTLP endpoints in Blnk."
+description: "Enable observability and configure the monitoring DSN and OTLP endpoints in Blnk."
+metaDescription: "Enable observability and configure the monitoring DSN and OTLP endpoints in Blnk."
 ---
 
 This page lists the flags that control **operational observability** in Blnk Core. For how to think about logs, traces, and metrics, and for setup walkthroughs for Blnk Cloud and self-hosted export, see [Monitoring in Blnk](/operating/monitoring).
@@ -14,13 +14,13 @@ These settings are independent from [queue monitoring](/operating/monitoring-por
 <CodeGroup>
 ```bash blnk.env
 BLNK_ENABLE_OBSERVABILITY=false
-BLNK_CLOUD_DSN=
+BLNK_MONITORING_DSN=
 ```
 
 ```json blnk.json
 {
   "enable_observability": false,
-  "cloud_dsn": ""
+  "monitoring_dsn": ""
 }
 ```
 </CodeGroup>
@@ -28,24 +28,26 @@ BLNK_CLOUD_DSN=
 <ParamField name="BLNK_ENABLE_OBSERVABILITY" default="false">
 Core emits logs, traces, and metrics; `/metrics` is registered on the API port and worker monitoring port.
 </ParamField>
-<ParamField name="BLNK_CLOUD_DSN">
-Blnk Cloud DSN. Forwards logs, traces, and metrics to your Blnk Cloud monitoring project. Requires observability to be on. Format: `https://<write-key>@<host>/<project-id>`
+<ParamField name="BLNK_MONITORING_DSN">
+Forwards logs, traces, and metrics to your Blnk Cloud monitoring project. Requires observability to be on. Format: `https://<write-key>@<host>/<project-id>`.
 </ParamField>
 
 For `/metrics` bearer authentication, see [Server & security](/operating/configuration/server-security#metrics-endpoint).
 
 <Warning>
-`BLNK_CLOUD_DSN` has no effect when `BLNK_ENABLE_OBSERVABILITY` is `false`.
+`BLNK_MONITORING_DSN` has no effect when `BLNK_ENABLE_OBSERVABILITY` is `false`.
 </Warning>
 
 Exported logs have sensitive values redacted before they leave your instance.
 
-## Blnk Cloud DSN
+## Monitoring DSN
 
-Set the Blnk Cloud DSN when you export logs, traces, and metrics to Blnk Cloud monitoring:
+Set the monitoring DSN when you export logs, traces, and metrics to Blnk Cloud monitoring. Copy the value from the instance settings in Cloud.
 
-- Environment: `BLNK_CLOUD_DSN`
-- JSON: `cloud_dsn`
+- Environment: `BLNK_MONITORING_DSN`
+- JSON: `monitoring_dsn`
+
+`BLNK_CLOUD_DSN` is still accepted when `BLNK_MONITORING_DSN` is unset. `cloud_dsn` in `blnk.json` is ignored.
 
 Requires `enable_observability=true` on the server and workers. See [Quick setup: Blnk Cloud](/operating/monitoring#quick-setup-blnk-cloud) in [Monitoring in Blnk](/operating/monitoring).
 
@@ -77,7 +79,7 @@ Endpoint values accept common formats: `host:port`, `http://host:port`, or a ful
 
 Metrics push runs on a 60-second interval. Prometheus-compatible metrics are also available at `/metrics` on the API port and worker monitoring port regardless of OTLP settings. See [Connect to other tools](/operating/monitoring#connect-to-other-tools) in [Monitoring in Blnk](/operating/monitoring).
 
-Logs are not exported through these endpoints. Collect process output with your log shipper, or set the Blnk Cloud DSN for managed log export.
+Logs are not exported through these endpoints. Collect process output with your log shipper, or set the monitoring DSN for managed log export.
 
 ## Product telemetry
 
