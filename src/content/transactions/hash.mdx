@@ -3,19 +3,19 @@ title: "Transaction integrity and hashing"
 sidebarTitle: "Transaction hashing"
 icon: "hashtag"
 description: "Check that recorded transaction history still matches what Blnk sealed."
-metaDescription: "Per-row SHA-256 hashes and an optional global hash chain for tamper detection in Blnk."
+metaDescription: "Per-row SHA-256 hashes and a global hash chain for tamper detection in Blnk."
 ---
 
 Blnk makes your transaction history <Tooltip tip="You can detect if protected fields were changed after recording. Any change leaves a visible sign in the hash or chain.">tamper-evident</Tooltip> through hashing. 
 
-Every transaction gets a fingerprint you can check on its own; optionally, your full transaction history can also be sealed into one ordered chain you verify on demand.
+Every transaction gets a fingerprint you can check on its own. From 0.16.0, your full transaction history is also sealed into one ordered chain you verify on demand. Turn the chain off with `BLNK_TRANSACTION_HASHCHAIN_ENABLED=false`.
 
 | Layer | What it protects | Where you see it | When it's on |
 | :-- | :-- | :-- | :-- |
 | **Per-row `hash`** | A single transaction's core details | Transaction API responses (`hash` field) | Always |
-| **Global hash chain** | Your full transaction history in order | Verify with `blnk verify-chain` | Optional, disabled by default |
+| **Global hash chain** | Your full transaction history in order | Verify with `blnk verify-chain` | On by default from 0.16.0 |
 
-<Version>The global hash chain is available in Blnk Core **0.15.0** and later. It is **disabled by default**.</Version>
+<Version>The global hash chain is available in Blnk Core **0.15.0** and later. From 0.16.0 it is **on by default**.</Version>
 
 ## Why hashing matters
 
@@ -36,8 +36,8 @@ Hashing does not replace database security, backups, access controls, or audit l
 ## Quick start
 
 <Steps>
-<Step title="Enable the hash chain">
-Set on the `server` service, then restart.
+<Step title="Confirm the hash chain is on">
+From 0.16.0 the chain is on by default. Leave it on, or set `enabled` to `false` and restart.
 
 <CodeGroup>
 ```bash blnk.env
@@ -136,7 +136,7 @@ Exit code `0` means the chain passed; any other exit code means it failed.
 | Result | What it means |
 | :-- | :-- |
 | **Pass** | The full transaction history is intact. Output states how many transactions are sealed. |
-| **Fail** | History was tampered with or broken. Output names the position where verification stopped. |
+| **Fail** | History was tampered with or broken. Output names the position where verification stopped. From 0.16.0, verification also fails when the newest sealed rows were deleted. |
 
 <Tabs>
 <Tab title="Pass">

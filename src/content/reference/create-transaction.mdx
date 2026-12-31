@@ -20,13 +20,13 @@ noindex: true
   The transaction amount as a float. Blnk multiplies `amount` by `precision` to store `precise_amount`. Cannot be negative. The `amount` field supports up to 15 digits; use `precise_amount` for larger values. See also: [Precision](/transactions/precision).
 </ParamField>
 <ParamField body="currency" type="string" required>
-  The currency of the transaction amount is in.
+  The currency of the transaction amount. From 0.16.0 it must match the source and destination balances. A mismatch returns `400 TXN_CURRENCY_MISMATCH`.
 </ParamField>
 <ParamField body="precision" type="integer" default="1" required>
-  Precision for the transaction's currency. Cannot be negative. `0` means not supplied and is treated as `1`. See also: [Precision](/transactions/precision).
+  Precision for the transaction's currency. Cannot be negative. `0` means not supplied and is treated as `1`. From 0.16.0 it must match the precision the source and destination balances are held in. A mismatch returns `400 TXN_PRECISION_MISMATCH`. See also: [Precision](/transactions/precision).
 </ParamField>
 <ParamField body="reference" type="string" required>
-  The unique transaction reference number for the transaction.
+  The unique transaction reference number for the transaction. From 0.16.0, a retry with the same reference and the same money movement returns `201` with the recorded transaction and `Idempotent-Replay: true`. A different movement returns `409 TXN_IDEMPOTENCY_CONFLICT`.
 </ParamField>
 <ParamField body="source" type="string" required>
   The unique id of the balance sending the amount. `@` prefix indicates that the balance is an [internal balance](/balances/internal-balances). A split replaces `source` with `sources`. See [Split transactions](/reference/split-transactions).
@@ -65,7 +65,7 @@ noindex: true
   Specifies the actual date the transaction occurred. Learn more: [Backdated transactions](/transactions/backdated-transactions).
 </ParamField>
 <ParamField body="skip_queue" type="boolean">
-  When `true`, it bypasses the default transaction queuing system and processes transactions directly. With the default queued path (`skip_queue: false`), a used reference returns `409 TXN_DUPLICATE_REFERENCE` and an unknown balance returns `404 BAL_NOT_FOUND`. See also: [Skip transaction queue](/transactions/transaction-lifecycle#skip-transaction-queue).
+  When `true`, it bypasses the default transaction queuing system and processes transactions directly. With the default queued path (`skip_queue: false`), an unknown balance returns `404 BAL_NOT_FOUND`. From 0.16.0, a retry with the same reference and movement returns `201` with `Idempotent-Replay: true`. See also: [Skip transaction queue](/transactions/transaction-lifecycle#skip-transaction-queue).
 </ParamField>
 <ParamField body="dry_run" type="boolean" default="false">
   When `true`, Blnk projects the transaction without writing anything and returns a preview. See [Dry-run a transaction](/reference/dry-run).
@@ -334,12 +334,22 @@ curl -X POST "http://localhost:5001/transactions" \
 }
 ```
 
-```json 409 Conflict
+```json 409 Idempotency conflict
 {
-  "error": "transaction validation failed: reference errcompat-dup-4075 has already been used",
+  "error": "reference errcompat-dup-4075 was already used for a different transaction; these fields differ: precise_amount (stored 100000, sent 200000). Send the original values to get the recorded transaction back, or use a new reference",
   "error_detail": {
-    "code": "TXN_DUPLICATE_REFERENCE",
-    "message": "transaction validation failed: reference errcompat-dup-4075 has already been used"
+    "code": "TXN_IDEMPOTENCY_CONFLICT",
+    "message": "reference errcompat-dup-4075 was already used for a different transaction; these fields differ: precise_amount (stored 100000, sent 200000). Send the original values to get the recorded transaction back, or use a new reference",
+    "details": {
+      "reference": "errcompat-dup-4075",
+      "differences": [
+        {
+          "field": "precise_amount",
+          "stored": "100000",
+          "requested": "200000"
+        }
+      ]
+    }
   }
 }
 ```

@@ -138,7 +138,9 @@ See [Multiple sources](/transactions/split-transactions) and [Multiple destinati
 
 3. Be consistent with how precision is applied in your application. Transactions with the same `currency` should always have the same precision applied to their amounts.
 
-4. Balance fields are integers in minor units. Core does not return `precision` on balances. To display an amount, divide by the precision you use for that currency (`100000 / 100` = \$1,000.00).
+4. Balance fields are integers in minor units. From 0.16.0, each balance keeps the precision of its first posting. That value never changes, and the balance response returns it as `precision`.
+
+   A transaction at a different precision from its source or destination is rejected with `400 TXN_PRECISION_MISMATCH`. An amount that is not a whole number of minor units is rejected. To display an amount, divide by that precision (`100000 / 100` = \$1,000.00).
 
 5. `amount`, `precise_amount`, and `precision` cannot be negative. Blnk returns `400` before the request is queued. `precision: 0` still means not supplied and is treated as `1`.
 

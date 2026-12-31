@@ -13,8 +13,8 @@ Use the server settings below to configure how Blnk exposes its API and enforces
 
 <CodeGroup>
 ```bash blnk.env
-BLNK_SERVER_SECURE=false
-BLNK_SERVER_SECRET_KEY=
+BLNK_SERVER_SECURE=true
+BLNK_SERVER_SECRET_KEY=your_strong_secret_key
 BLNK_SERVER_PORT=5001
 BLNK_METRICS_BEARER_TOKEN=
 ```
@@ -22,8 +22,8 @@ BLNK_METRICS_BEARER_TOKEN=
 ```json blnk.json
 {
   "server": {
-    "secure": false,
-    "secret_key": "",
+    "secure": true,
+    "secret_key": "your_strong_secret_key",
     "port": "5001",
     "metrics_bearer_token": ""
   }
@@ -32,7 +32,10 @@ BLNK_METRICS_BEARER_TOKEN=
 </CodeGroup>
 
 <ParamField name="BLNK_SERVER_SECURE" default="false">
-Enables additional secure-mode protections for the server.
+Enables API authentication. From 0.16.0, Core refuses to start when this is false unless `BLNK_ALLOW_INSECURE=true`. A generated `blnk.json` sets it to `true`.
+</ParamField>
+<ParamField name="BLNK_ALLOW_INSECURE" default="false">
+Lets `blnk start` and `blnk workers` run with `server.secure` false, for a private development instance only.
 </ParamField>
 <ParamField name="BLNK_SERVER_SECRET_KEY">
 Secret used for signing and other cryptographic operations.
@@ -46,7 +49,7 @@ Bearer token required to access `/metrics` when set. See [Metrics endpoint](#met
 
 ### `BLNK_SERVER_SECURE`
 
-This controls whether API authentication is enforced when you make requests to the server. When set to `false`, Blnk skips authentication checks. 
+This controls whether API authentication is enforced when you make requests to the server. From 0.16.0, `blnk start` and `blnk workers` refuse `false` unless `BLNK_ALLOW_INSECURE=true`. When authentication is off, Blnk skips authentication checks. 
 
 When set to `true`, requests must authenticate via `X-Blnk-Key` header using one of the following:
 

@@ -5,7 +5,7 @@ description: "Apply one hold, many holds, or every leg in a split or batch."
 metaDescription: "Commit inflight transactions, including partial commits, bulk commits, and scheduled commits in Blnk."
 ---
 
-After you [create an inflight transaction](/transactions/inflight/create-inflight), commit it when the main balance should change.
+After you [create an inflight transaction](/transactions/inflight/create-inflight), commit it when the main balance should change. From 0.16.0, the commit body can include `meta_data`. Committing a queued hold that is not booked yet returns `409 TXN_INFLIGHT_PENDING`. A partial commit that rounds to zero at the transaction precision is rejected.
 
 Commit clears the inflight balance fields and moves the reserved amount into the main balances.
 
@@ -850,6 +850,7 @@ On the default queue, Blnk rejects a second commit or void before enqueueing ano
 | :-- | :-- |
 | `GEN_CONFLICT` | A commit or void is already queued for this inflight transaction. |
 | `TXN_DUPLICATE_REFERENCE` | `reference` was already used for a different amount or action. |
+| `TXN_INFLIGHT_PENDING` | The queued hold is not booked yet. Retry after a short delay. |
 | `TXN_COMMIT_AMOUNT_EXCEEDED` | The partial commit exceeds the remaining inflight amount. |
 | `TXN_ALREADY_VOIDED` | You try to commit a voided inflight transaction. |
 | `TXN_NOT_INFLIGHT` | The transaction is not `INFLIGHT`. |

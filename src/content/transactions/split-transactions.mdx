@@ -379,6 +379,8 @@ You can only use `"left"` once per transaction, and all distributions must sum t
 
 Each `distribution` or `precise_distribution` must be zero or positive. Blnk rejects a negative value with `400 TXN_VALIDATION_ERROR`; the error identifies the leg, and no balance moves. See the [migration guide](/migrations/core/v15-9-migration#negative-split-distributions) for details about this behavior change.
 
+From 0.16.0, leftover minor units after rounding go to the legs with the largest remainders, so some split amounts can change by one minor unit. A fixed share smaller than one minor unit is rejected. A split that mixes fixed and percentage shares adding up to more than the total is rejected.
+
 When a transaction uses `precise_amount`, use `precise_distribution` instead of `distribution` only for legs that specify an exact value. Percentages (`"10%"`) and the remainder (`"left"`) still use `distribution`.
 
 ```json Example with precise_amount wrap
@@ -491,6 +493,8 @@ The filter returns every transaction created as part of the split.
 By default, Blnk processes a split with `atomic: false`. Each leg is evaluated on its own. Legs that pass are marked `APPLIED`, and legs that fail are marked `REJECTED`. That can leave a partial split.
 
 Set `atomic: true` for all-or-nothing processing. Every leg must succeed. If one leg fails, Blnk refunds the legs that already processed. Each refund cancels that movement, so the split does not leave a partial result.
+
+From 0.16.0, a queued split is accepted whole. If one leg cannot be accepted, no leg is saved and the request can be retried with the same references. A `skip_queue` split applies every leg in one write. When a leg of a queued split with `atomic: true` is rejected, every earlier leg is rolled back. A queued split leg whose destination resolves to its source balance is refused.
 
 <Tip>
 Use `atomic: true` when a partial result is not acceptable, such as settling an invoice where every contributor must cover its share, or paying out a split where every recipient must succeed.

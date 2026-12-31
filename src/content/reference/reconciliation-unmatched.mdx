@@ -1,0 +1,122 @@
+---
+title: "List unmatched reconciliation records"
+sidebarTitle: "List unmatched records"
+description: "Page through unmatched external records from a completed one-to-one reconciliation."
+method: "GET"
+path: "/reconciliation/{reconciliation_id}/unmatched"
+noindex: true
+---
+<Key />
+
+<Version>Available in version 0.16.0 and later.</Version>
+
+Lists unmatched external records of a completed, non-dry-run `one_to_one` run. The key needs `reconciliation:read`.
+
+### Path
+
+<ParamField path="reconciliation_id" type="string" required>
+  Id returned when you started the run. An unknown id returns `404`.
+</ParamField>
+
+### Query
+
+<ParamField query="limit" type="integer" default="50">
+  How many records to return. Must be an integer from 1 to 100. Any other value returns `400`.
+</ParamField>
+
+<ParamField query="cursor" type="string">
+  `next_cursor` from the previous page. Omit it on the first page. An invalid cursor returns `400`.
+</ParamField>
+
+### Response
+
+<ResponseField name="items" type="array" required>
+  Unmatched external records on this page.
+
+  <ResponseField name="id" type="string" required>
+    Id of the external record.
+  </ResponseField>
+
+  <ResponseField name="reference" type="string" required>
+    Reference of the external record.
+  </ResponseField>
+
+  <ResponseField name="amount" type="string" required>
+    Amount of the external record.
+  </ResponseField>
+
+  <ResponseField name="currency" type="string" required>
+    Currency of the external record.
+  </ResponseField>
+</ResponseField>
+
+<ResponseField name="next_cursor" type="string">
+  Cursor for the next page. `null` at the end.
+</ResponseField>
+
+An unfinished run, a dry run, an unsupported strategy, a run without validated details, or inconsistent results returns `409`. Inconsistent results use `RECON_RESULTS_INCONSISTENT`.
+
+<RequestExample>
+
+```bash cURL
+curl -X GET "http://localhost:5001/reconciliation/{reconciliation_id}/unmatched?limit=50" \
+  -H "X-blnk-key: <api-key>"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 OK
+{
+  "items": [
+    {
+      "id": "ext_8c1e2a90-4b3d-4f71-9a16-2d4c8b0e3f57",
+      "reference": "bank_128GA6Ag1298ahkj",
+      "amount": "100.50",
+      "currency": "USD"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+```json 400 Bad Request
+{
+  "error": "limit must be an integer from 1 to 100",
+  "error_detail": {
+    "code": "GEN_VALIDATION_ERROR",
+    "message": "limit must be an integer from 1 to 100"
+  }
+}
+```
+
+```json 404 Not Found
+{
+  "error": "Reconciliation not found",
+  "error_detail": {
+    "code": "RECON_NOT_FOUND",
+    "message": "Reconciliation not found"
+  }
+}
+```
+
+```json 409 Conflict
+{
+  "error": "Stored results do not agree with the reconciliation upload. Start a new reconciliation to regenerate the results",
+  "error_detail": {
+    "code": "RECON_RESULTS_INCONSISTENT",
+    "message": "Stored results do not agree with the reconciliation upload. Start a new reconciliation to regenerate the results"
+  }
+}
+```
+
+</ResponseExample>
+
+<RelatedTopics
+  items={[
+    { title: "Reconciliation overview", href: "/reconciliations/overview" },
+    { title: "View reconciliation details", href: "/reference/get-reconciliations" },
+    { title: "Reconciliation strategies", href: "/reconciliations/strategies" },
+  ]}
+/>

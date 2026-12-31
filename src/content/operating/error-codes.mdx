@@ -189,8 +189,12 @@ Errors when recording, validating, committing, voiding, or bulk-processing trans
 | `TXN_INSUFFICIENT_FUNDS` | 400 | Source balance cannot cover the transaction |
 | `TXN_INVALID_AMOUNT` | 400 | `amount`, `precise_amount`, or `precision` must not be negative |
 | `TXN_PRECISION_NOT_INTEGER` | 400 | `precision` must be an integer value |
+| `TXN_CURRENCY_MISMATCH` | 400 | `currency` does not match the source or destination balance |
+| `TXN_PRECISION_MISMATCH` | 400 | `precision` does not match the precision the source or destination balance is held in |
 | `TXN_INVALID_DISTRIBUTION` | 400 | Multi-source or destination distribution is invalid |
-| `TXN_DUPLICATE_REFERENCE` | 409 | The `reference` has already been used, including an inflight commit or void reference reused with a different amount or action |
+| `TXN_DUPLICATE_REFERENCE` | 409 | The `reference` has already been used. From 0.16.0 this is returned on a create retry only when the caller cannot read the original, or when idempotent replay is disabled. Inflight commit and void still use it when a reference is reused with a different amount or action |
+| `TXN_IDEMPOTENCY_CONFLICT` | 409 | The `reference` is already recorded for a different money movement. Differing fields are in `error_detail.details.differences` |
+| `TXN_INFLIGHT_PENDING` | 409 | The queued hold is not booked yet. Retry after a short delay |
 | `TXN_NOT_INFLIGHT` | 400 | Transaction is not in `INFLIGHT` status |
 | `TXN_ALREADY_COMMITTED` | 409 | Inflight transaction was already committed |
 | `TXN_ALREADY_VOIDED` | 409 | Inflight transaction was already voided |
@@ -235,6 +239,11 @@ Errors for reconciliation runs, matching rules, and external data uploads. Codes
 | `RECON_MATCHING_RULES_REQUIRED` | 400 | `matching_rule_ids` is required |
 | `RECON_EXTERNAL_TXNS_REQUIRED` | 400 | `external_transactions` is required |
 | `RECON_START_FAILED` | 500 | Reconciliation could not be started |
+| `RECON_NOT_COMPLETED` | 409 | Unmatched records were requested before the run completed |
+| `RECON_DRY_RUN` | 409 | Unmatched records were requested for a dry run |
+| `RECON_UNSUPPORTED_STRATEGY` | 409 | Unmatched records are listed only for `one_to_one` |
+| `RECON_DETAILS_UNAVAILABLE` | 409 | The run has no validated result details |
+| `RECON_RESULTS_INCONSISTENT` | 409 | Stored unmatched results do not agree with the upload |
 
 </Tab>
 </Tabs>

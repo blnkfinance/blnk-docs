@@ -1,0 +1,186 @@
+---
+title: "0.16.0 Migration guide"
+sidebarTitle: "Migration to 0.16.0"
+description: "Review authentication, search scopes, currency and precision checks, idempotent retries, and ten database migrations before you upgrade to Blnk v0.16.0."
+metaDescription: "Migration guide for upgrading to Blnk v0.16.0, covering required authentication, search and include scopes, currency and precision matching, idempotent retries, hash chain defaults, refunds, atomic bulk, JSON durations, and reconciliation CSV uploads."
+---
+
+This guide covers the changes you need to review when upgrading to Blnk v0.16.0.
+
+Review this guide before you upgrade if your app starts Core without authentication, searches Typesense, uses `include` on balances or accounts, retries a used `reference`, or stores integer durations in `blnk.json`. Each section names the request or config change.
+
+## At a glance
+
+| Change | Who is affected? | What changed |
+| :-- | :-- | :-- |
+| Database migrations | Everyone | Ten migrations run with `blnk migrate up`. Upgrade workers before the API. |
+| Authentication required | Self-hosted Core | `blnk start` and `blnk workers` refuse `server.secure: false` unless `BLNK_ALLOW_INSECURE=true`. |
+| Search and include scopes | Apps that use scoped API keys | Search needs the collection's read scope. `include` needs the included resource's read scope. |
+| Currency must match | Apps that post transactions | A currency that differs from the source or destination balance is rejected. |
+| Balance precision | Apps that post transactions | Each balance keeps the precision of its first posting. A mismatch is rejected. |
+| Idempotent retries | Apps that retry a used `reference` | The same movement returns `201` with `Idempotent-Replay: true` instead of `409`. |
+| Hash chain on by default | Everyone | Existing history is sealed on first start. Extra writes happen during that pass. |
+| Refunds of voided transactions | Apps that refund a void | Refunding a void reopens the hold in the original direction. |
+| Refund dates | Apps that read historical balances | A refund is dated when it is made. |
+| Atomic bulk | Apps that send atomic bulk requests | A failed atomic batch saves nothing. Earlier items are not applied and then reversed. |
+| JSON durations | Apps that set integer durations in `blnk.json` | Those integers are seconds. Nanosecond values fail at startup if they are too large. |
+| Reconciliation CSV uploads | Apps that upload CSV files | Unreadable amounts and dates that are not RFC3339 are rejected per row. |
+
+## Database migrations
+
+0.16.0 adds ten migrations. They add indexes, reconciliation result columns, the hold timer columns `inflight_expiry_date` and `inflight_commit_date`, and `blnk.balances.precision`.
+
+Queued atomic bulk items now run in the order they were sent. A 0.15.x worker does not apply that order.
+
+**What to do:**
+
+1. Pause transaction submissions and let queued jobs finish.
+2. Stop the old API and every old worker.
+3. Back up the database and run `blnk migrate up`. The bundled Docker Compose file runs it on start.
+4. Start the 0.16.0 workers, then start the 0.16.0 API.
+
+See [Upgrade Core](/migrations/core/upgrade).
+
+## Authentication required
+
+From 0.16.0, `blnk start` and `blnk workers` refuse to start when `server.secure` is false, unless `BLNK_ALLOW_INSECURE=true`. Secure mode without `server.secret_key` is also refused. `blnk migrate` still runs.
+
+A generated `blnk.json` sets `server.secure: true` and creates a master key. Compose publishes ports 5001 and 5004 on `127.0.0.1` only.
+
+```json blnk.json
+{
+  "server": {
+    "secure": true,
+    "secret_key": "set-your-master-blnk-key-here",
+    "port": "5001"
+  }
+}
+```
+
+**What to do:** Set `server.secure` to `true` and a master key, then send that key in `X-blnk-key`. For a private development instance only, set `BLNK_ALLOW_INSECURE=true`. See [Secure your Blnk server](/operating/secure-blnk).
+
+## Search and include scopes
+
+Searching a Typesense collection needs `search:read` or `search:write`, plus that collection's read scope: `ledgers:read`, `balances:read`, `transactions:read`, `identities:read`, or `reconciliation:read`. Collection names outside this list are rejected, including for `*:*`. Multi-search rejects the whole batch if any collection is not readable.
+
+`GET /balances/{id}` and `GET /accounts/{id}` with `include` return `403` when the key lacks the read scope of an included resource. `include=identity` needs `identities:read`. `include=ledger` needs `ledgers:read`. `include=balance` on an account needs `balances:read`.
+
+**What to do:** Add the collection read scopes to keys that search, and the included resource's read scope to keys that use `include`. See [API key scopes](/operating/api-keys/scopes).
+
+## Currency must match
+
+A transaction whose `currency` differs from its source or destination balance is rejected with `400 TXN_CURRENCY_MISMATCH`. Comparison ignores case. `@indicator` balances take the transaction currency.
+
+Voids are exempt.
+
+A refund or commit of an older transaction stored with a mismatched currency is rejected too. There is no config switch.
+
+```json 400 Currency mismatch
+{
+  "error": "currency mismatch: transaction is USD but source balance bln_1 is NGN",
+  "error_detail": {
+    "code": "TXN_CURRENCY_MISMATCH",
+    "message": "currency mismatch: transaction is USD but source balance bln_1 is NGN"
+  }
+}
+```
+
+**What to do:** Send the currency already stored on the source and destination balances. See [Record a transaction](/transactions/single-transaction).
+
+## Balance precision
+
+Each balance keeps the precision of its first posting. A transaction at a different precision from its source or destination is rejected with `400 TXN_PRECISION_MISMATCH`. An amount that is not a whole number of minor units is rejected. Omitting `precision` means `1`. Voids are exempt.
+
+Balance responses include `precision` once it is set.
+
+```json 400 Precision mismatch
+{
+  "error": "precision mismatch: transaction is 1 but source balance bln_1 is 100",
+  "error_detail": {
+    "code": "TXN_PRECISION_MISMATCH",
+    "message": "precision mismatch: transaction is 1 but source balance bln_1 is 100"
+  }
+}
+```
+
+**What to do:** Check balances whose history mixes precisions before you upgrade. Send the precision the balance is held in. See [Precision](/transactions/precision).
+
+## Idempotent retries
+
+`POST /transactions` or `POST /transactions/bulk` retried with a used reference and the same money movement returns `201` with the recorded transaction or batch and the header `Idempotent-Replay: true`. The same reference with a different movement returns `409 TXN_IDEMPOTENCY_CONFLICT`, with the differing fields in `error_detail.details.differences`.
+
+Only the master key, a key with `transactions:read`, or the key that created the transaction gets the replay or the conflict details. Any other key gets `409 TXN_DUPLICATE_REFERENCE`. Dry runs, refunds, and inflight commit and void are unchanged.
+
+```bash Retry a transaction
+curl -i -X POST "http://localhost:5001/transactions" \
+  -H "X-blnk-key: <api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "precise_amount": 100000,
+    "precision": 100,
+    "currency": "USD",
+    "reference": "order_1001",
+    "source": "@FundingPool",
+    "destination": "@MyBalance"
+  }'
+```
+
+A retry with the same body returns `201` with the original transaction and `Idempotent-Replay: true`.
+
+**What to do:** Treat a retry of the same movement as success when you receive `201` and `Idempotent-Replay: true`. Set `BLNK_TRANSACTION_DISABLE_IDEMPOTENT_REPLAY=true` to keep the old `409` behavior. See [Record a transaction](/transactions/single-transaction).
+
+## Hash chain on by default
+
+The transaction hash chain is on by default. `transaction.hash_chain.enabled` and `BLNK_TRANSACTION_HASHCHAIN_ENABLED` default to `true`. On first start, existing transactions are sealed oldest first.
+
+`blnk verify-chain` fails when the newest sealed rows were deleted.
+
+**What to do:** Expect extra writes while existing history is sealed. Turn the chain off with `BLNK_TRANSACTION_HASHCHAIN_ENABLED=false` if you do not want that pass. See [Transaction hashing](/transactions/hash).
+
+## Refunds of voided transactions
+
+Refunding a `VOID` transaction is allowed. It reopens the released hold as an `INFLIGHT` transaction on the original source and destination, for the amount the void released, and checks funds like a new hold.
+
+`POST /refund-transaction/:id` works on the void's own id and on the hold's id. A void can be refunded once.
+
+**What to do:** Pass the void id or the hold id. Expect a new `INFLIGHT` hold, not an applied reversal. See [Refunds](/transactions/refunds).
+
+## Refund dates
+
+A refund is dated when it is made, not to the original payment's `effective_date`. Historical balances between the payment and the refund change.
+
+A rollback of a failed atomic batch, and a refund of a payment dated in the future, keep the original date.
+
+**What to do:** If you store historical balances, read them again after you upgrade. See [Historical balances](/balances/historical-balances).
+
+## Atomic bulk
+
+Atomic bulk requests apply whole or not at all. A failed `skip_queue` atomic bulk request saves nothing and leaves its references unused.
+
+A failed queued atomic batch rejects every item instead of applying and then refunding or voiding earlier items. It sends no `transaction.applied`, refund, or void webhooks for those items.
+
+**What to do:** Stop treating a failed atomic batch as a set of applied items that were later reversed. See [Bulk transactions](/transactions/bulk-transactions#atomic-processing).
+
+## JSON durations
+
+Integer durations in `blnk.json` are read as seconds: `data_source.conn_max_lifetime`, `data_source.conn_max_idle_time`, `transaction.hash_chain.poll_interval`, `transaction.hash_chain.trailing_delay`, `reconciliation.retry_delay`, `transaction.lock_duration`, `transaction.lock_wait_timeout`, and `queue.hot_pair_ttl`. Duration strings such as `"30m"` are accepted. A value too large to fit fails at startup.
+
+Redis `conn_max_idle_time`, Typesense `backpressure_retry_interval`, and queue `backpressure_check_interval` stay in nanoseconds.
+
+**What to do:** Replace nanosecond integers on the fields listed above with seconds, or with a duration string. See [Data stores](/operating/configuration/data-stores), [Transactions](/operating/configuration/transactions), [Queue](/operating/configuration/queue), and [Reconciliations](/operating/configuration/reconciliations).
+
+## Reconciliation CSV uploads
+
+Reconciliation CSV uploads reject rows with unreadable, non-finite, or underflowing amounts, for example `NaN`, `1e400`, or `1,500.00`, and rows whose `date` is not RFC3339. Valid rows in the same upload are still saved, and the upload reports the row errors.
+
+**What to do:** Send amounts as plain numbers and dates as RFC3339. Fix rejected rows and upload them again. See [External data](/reconciliations/external-data).
+
+<RelatedTopics
+  items={[
+    { title: "Upgrade Core", href: "/migrations/core/upgrade" },
+    { title: "Blnk Core changelog", href: "/changelog/blnk-core" },
+    { title: "Secure your Blnk server", href: "/operating/secure-blnk" },
+    { title: "Precision", href: "/transactions/precision" },
+    { title: "0.15.9 migration", href: "/migrations/core/v15-9-migration" },
+  ]}
+/>
