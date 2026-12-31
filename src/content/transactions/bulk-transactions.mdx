@@ -1028,7 +1028,7 @@ Duplicate-reference handling depends on whether items go through the queue. From
 Blnk saves items as it queues them. From 0.16.0, a retry of the same batch with the same movements returns `201` with `Idempotent-Replay: true`. A used reference with a different movement returns `409 TXN_IDEMPOTENCY_CONFLICT`. A caller that cannot read the original gets `409 TXN_DUPLICATE_REFERENCE`.
 
 <Warning>
-On 0.15.9, items queued before a duplicate could still move balances, even with `atomic: true`. From 0.16.0, a failed atomic batch saves nothing.
+Before 0.16.0, items queued before a duplicate could still move balances, even with `atomic: true`. From 0.16.0, a failed atomic batch saves nothing.
 </Warning>
 
 ```json 409 Conflict wrap
@@ -1073,6 +1073,10 @@ A failed `skip_queue` atomic bulk request saves nothing and leaves its reference
 ### Reconcile a queued batch after a duplicate reference
 
 Derive each reference from a stable business operation ID and a stable item ID, such as `payout-8472-recipient-03`. Keep the same reference for the same intended movement across attempts, and use distinct references for distinct movements. A lookup before submission can detect an existing reference, but concurrent submissions can still race.
+
+<Version>From 0.16.0, a failed atomic batch saves nothing. Before 0.16.0, and on 0.16.0 when `atomic` is `false`, items saved before a failure can remain.</Version>
+
+From 0.16.0, a failed atomic batch leaves nothing to clean up. Retrying the same batch with the same references and movements returns `201` with `Idempotent-Replay: true`. Before 0.16.0, or on 0.16.0 when `atomic` is `false`, follow these steps.
 
 1. Save the `batch_id` from the `409` response or the asynchronous failure webhook. Keep the original ordered list of references. If the error identifies a position such as `transactions[1]`, use that zero-based index to identify the duplicate and the items before it.
 2. [Retrieve transactions in the failed batch](#retrieving-transactions-in-a-batch) by filtering on `meta_data.QUEUED_PARENT_TRANSACTION`. Use [Get transaction by reference](/reference/get-transaction-by-reference) to check the duplicate and each original reference, including items after the duplicate. Compare the batch ID, source, destination, currency, and amount with your records to distinguish this attempt from another submission.
