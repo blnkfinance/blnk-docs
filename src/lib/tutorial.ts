@@ -1,4 +1,4 @@
-import { getCollection } from 'astro:content';
+import { publishedDocs } from './docs';
 
 const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 const fieldTypes = ['string', 'number', 'boolean', 'amount'] as const;
@@ -115,7 +115,7 @@ export function parseActions(source: string): TutorialAction[] {
 
 export async function findTutorialAction(tutorial: string, id: string): Promise<TutorialAction | null> {
 	if (!idPattern.test(tutorial) || !idPattern.test(id)) return null;
-	const entries = await getCollection('docs');
+	const entries = await publishedDocs();
 	const entry = entries.find((item) => item.id === `tutorials/${tutorial}` && item.data.tutorial);
 	if (!entry) return null;
 	return parseActions(entry.body ?? '').find((action) => action.id === id) ?? null;

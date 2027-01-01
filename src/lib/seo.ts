@@ -1,4 +1,5 @@
-import { getCollection, type CollectionEntry } from 'astro:content';
+import { type CollectionEntry } from 'astro:content';
+import { publishedDocs } from './docs';
 import { absoluteImageUrls } from './markdown-images';
 import { enterpriseNotice, isDropdown, itemPath, navigation, pageHref, pagePaths, tabGroups, type NavGroup, type NavItem } from '../ui/navigation';
 
@@ -169,7 +170,7 @@ function toPage(entry: CollectionEntry<'docs'>): IndexablePage {
 }
 
 export function indexablePages(entries: CollectionEntry<'docs'>[]): IndexablePage[] {
-	const byId = new Map(entries.filter((entry) => !entry.data.noindex).map((entry) => [entry.id, entry]));
+	const byId = new Map(entries.filter((entry) => !entry.data.draft && !entry.data.noindex).map((entry) => [entry.id, entry]));
 	const ordered: IndexablePage[] = [];
 	const seen = new Set<string>();
 	for (const id of pagePaths(navigation)) {
@@ -179,7 +180,7 @@ export function indexablePages(entries: CollectionEntry<'docs'>[]): IndexablePag
 		ordered.push(toPage(entry));
 	}
 	for (const entry of entries) {
-		if (entry.data.noindex || seen.has(entry.id)) continue;
+		if (entry.data.draft || entry.data.noindex || seen.has(entry.id)) continue;
 		seen.add(entry.id);
 		ordered.push(toPage(entry));
 	}
@@ -187,7 +188,7 @@ export function indexablePages(entries: CollectionEntry<'docs'>[]): IndexablePag
 }
 
 export async function loadIndexablePages(): Promise<IndexablePage[]> {
-	return indexablePages(await getCollection('docs'));
+	return indexablePages(await publishedDocs());
 }
 
 function pageIds(items: NavItem[]): string[] {
