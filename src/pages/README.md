@@ -14,3 +14,5 @@ The routes Astro builds.
 | `.well-known/mcp.json.ts` | The Docs MCP discovery document |
 
 A page with `noindex: true` stays on the site and is left out of the markdown copy, the sitemap, and the `llms` files.
+
+A page with `draft: true` stays in the repo and is left out of the build, search, the sitemap, and the `llms` files.

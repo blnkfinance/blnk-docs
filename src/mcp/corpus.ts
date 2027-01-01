@@ -1,4 +1,4 @@
-import { getCollection } from 'astro:content';
+import { publishedDocs } from '../lib/docs';
 import { enterpriseNotice, isDropdown, itemPath, navigation, pageHref, pagePaths, tabGroups, type NavItem } from '../ui/navigation';
 import { metaDescription, pageMarkdown } from '../lib/seo';
 
@@ -43,7 +43,7 @@ export function loadCorpus(): Promise<DocPage[]> {
 
 async function readCorpus(): Promise<DocPage[]> {
 	const place = placements();
-	const entries = await getCollection('docs');
+	const entries = await publishedDocs();
 	const byId = new Map(
 		entries.map((entry) => {
 			const where = place.get(entry.id);

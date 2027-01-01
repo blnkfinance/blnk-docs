@@ -8,13 +8,23 @@ function contentId(entry: string): string {
 	return id.endsWith('/index') ? id.slice(0, -'/index'.length) : id;
 }
 
+const pages = glob({
+	// A file in tutorials/ is a page. A nested file is a page only when it is index.mdx.
+	pattern: ['**/*.mdx', '!snippets/**', '!tutorials/*/**/!(index).mdx'],
+	base: './src/content',
+	generateId: ({ entry }) => contentId(entry),
+});
+
 const docs = defineCollection({
-	loader: glob({
-		// A file in tutorials/ is a page. A nested file is a page only when it is index.mdx.
-		pattern: ['**/*.mdx', '!snippets/**', '!tutorials/*/**/!(index).mdx'],
-		base: './src/content',
-		generateId: ({ entry }) => contentId(entry),
-	}),
+	loader: {
+		name: 'docs',
+		load: async (context) => {
+			await pages.load(context);
+			for (const [id, entry] of context.store.entries()) {
+				if (entry.data?.draft === true) context.store.delete(id);
+			}
+		},
+	},
 	schema: z
 		.object({
 			title: z.string(),
@@ -22,6 +32,8 @@ const docs = defineCollection({
 			description: z.string(),
 			metaDescription: z.string().optional(),
 			noindex: z.boolean().optional().default(false),
+			// Keep the file in the repo. Leave the page out of the build, search, sitemap, and llms files.
+			draft: z.boolean().optional().default(false),
 			tutorial: z.boolean().optional().default(false),
 			// The page is one full-size canvas (Build your map): no title block, no TOC.
 			canvas: z.boolean().optional().default(false),
